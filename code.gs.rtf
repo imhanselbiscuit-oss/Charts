@@ -1,0 +1,2754 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2869
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\paperw11900\paperh16840\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 // --- CONFIGURATION ---\
+const SPREADSHEET_ID     = '1pwWPIdWGoyKxSWHfMiCtR1HVRdC9ZqDlUUIOFdUaPlE';\
+const CHART_SHEET_NAME   = 'Combined Chart';\
+const VOTE_SHEET_NAME    = 'Votes Database';\
+const HISTORY_SHEET_NAME = 'Chart History';\
+const OPM_ARTISTS_SHEET  = 'OPM Artists';\
+const LIVE_SHEET_NAME    = 'Live Videos';\
+const CHAT_SHEET_NAME    = 'Live Chat';\
+const VOTE_POINTS = 0.5;\
+const LIVE_STATE_SHEET = 'Live State';\
+const COVER_CACHE_SHEET = 'Cover Cache';\
+const ACCUMULATOR_SHEET = 'Daily Accumulator';\
+\
+const PLATFORM_URLS = \{\
+  'Spotify':    'https://kworb.net/spotify/country/ph_daily.html',\
+  'YouTube':    'https://kworb.net/youtube/insights/ph_daily.html',\
+  'Deezer':     'https://kworb.net/charts/deezer/ph.html',\
+  'iTunes':     'https://kworb.net/charts/itunes/ph.html',\
+  'AppleMusic': 'https://kworb.net/charts/apple_s/ph.html',\
+  'Shazam':     'https://kworb.net/charts/shazam/ph.html'\
+\};\
+\
+const DEFAULT_OPM_ARTISTS = [\
+  "Ben&Ben","Moira Dela Torre","Moira","December Avenue","SB19","BINI",\
+  "Arthur Nery","Zack Tabudlo","Adie","Hev Abi","Juan Karlos","JK Labajo",\
+  "IV of Spades","Unique Salonga","Kuh Ledesma","Gary Valenciano","Regine Velasquez",\
+  "Sarah Geronimo","Lyca Gairanod","Daniel Padilla","Kathryn Bernardo",\
+  "KZ Tandingan","Sassa","Matthaios","Flow G","Skusta Clee","Curse One",\
+  "Smugglaz","Ex Battalion","O.C. Dawgs","Shanti Dope","Ron Henley",\
+  "Lil Rob","Nobita","Roel Cortez","Freddie Aguilar","Asin","Rico Blanco",\
+  "Bamboo","Sugarfree","Eraserheads","Parokya ni Edgar","Rivermaya","Yano",\
+  "Sponge Cola","Orange and Lemons","The Dawn","Francis M","Francis Magalona",\
+  "Andrew E","Gloc-9","Loonie","Abra","Elmo Magalona","Flict-G",\
+  "Numerhus","Mike Kosa","Mellow Fellow","Dionela","Cup of Joe","The Juans",\
+  "TJ Monterde","Jason Dy","Erik Santos","Bugoy Drilon","Jay R",\
+  "Janine Berdin","Nica del Rosario","Darren Espanto","Morissette",\
+  "Inigo Pascual","James Reid","Nadine Lustre","Ylona Garcia",\
+  "SunKissed Lola","Lola Amour","Munimuni","UDD","Urbandub","Sandwich",\
+  "Peryodiko","Callalily","Kamikazee","Chicosci","Itchyworms","Kjwan",\
+  "Wolfgang","Greyhoundz","Silent Sanctuary","Hale","Typecast","Pupil",\
+  "Mayonnaise","Imago","Faspitch","BGYO","VXON","Alamat",\
+  "AC Bonifacio","Belle Mariano","Donny Pangilinan","Charlie Dizon",\
+  "Seth Fedelin","Andrea Brillantes","Bailey May","Kisses Delavin",\
+  "Maymay Entrata","Mark Carpio","Mark Dionela","Zild","Bullet Dumas",\
+  "Reese Lansangan","Ace Banzuelo","Jensen and the Flips","Leanne and Naara",\
+  "Clara Benin","Ebe Dancel","Johnoy Danao","Noel Cabangon","Barbie Almalbis",\
+  "Yeng Constantino","Sheryn Regis","Jona","Frencheska Farr"\
+];\
+\
+\
+\
+\
+// \uc0\u9472 \u9472 \u9472  WEB APP ENTRY \u9472 \u9472 \u9472 \
+function doGet(e) \{\
+  setupSheets();\
+\
+  // \uc0\u9472 \u9472  Admin page routing \u9472 \u9472 \
+  if (e && e.parameter && e.parameter.page === 'admin') \{\
+    setupTVAdminSheets_();\
+    const tmpl = HtmlService.createTemplateFromFile('Admin');\
+    return tmpl.evaluate()\
+      .setTitle('Alon Charts TV Admin')\
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);\
+  \}\
+\
+  // \uc0\u9472 \u9472  Main app \u9472 \u9472 \
+  let user = '';\
+  try \{ user = Session.getActiveUser().getEmail() || ''; \} catch(err) \{\}\
+  if (!user) \{\
+    try \{ user = Session.getEffectiveUser().getEmail() || ''; \} catch(err) \{\}\
+  \}\
+\
+  const tmpl = HtmlService.createTemplateFromFile('Index');\
+  tmpl.userEmail = user;\
+  return tmpl.evaluate()\
+    .setTitle('PH Unified Music Billboard')\
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  SHEET SETUP \u9472 \u9472 \u9472 \
+function setupSheets() \{\
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);\
+\
+  // Combined Chart \'97 12 cols, col 12 = Cover URL (persisted, no refetch each load)\
+  if (!ss.getSheetByName(CHART_SHEET_NAME)) \{\
+    const s = ss.insertSheet(CHART_SHEET_NAME);\
+    s.appendRow(['Rank','Song / Artist','Total Points','Spotify','YouTube','Deezer',\
+                 'iTunes','AppleMusic','Shazam','User Votes','Movement','Cover URL']);\
+    s.getRange('A1:L1').setFontWeight('bold').setBackground('#d9d9d9');\
+    s.setFrozenRows(1);\
+  \}\
+\
+  // Daily Accumulator \'97 running totals refreshed every 10 minutes\
+if (!ss.getSheetByName(ACCUMULATOR_SHEET)) \{\
+  const s = ss.insertSheet(ACCUMULATOR_SHEET);\
+  s.appendRow(['Track','Spotify','YouTube','Deezer','iTunes','AppleMusic','Shazam',\
+               'Platform Total','Fetch Count','Last Updated']);\
+  s.getRange('A1:J1').setFontWeight('bold').setBackground('#e0f2fe').setFontColor('#0369a1');\
+  s.setFrozenRows(1);\
+\}\
+\
+  // Votes Database \'97 Track | Confirmed | Pending | Pending Date\
+  if (!ss.getSheetByName(VOTE_SHEET_NAME)) \{\
+    const s = ss.insertSheet(VOTE_SHEET_NAME);\
+    s.appendRow(['Song / Artist','Confirmed Votes','Pending Votes','Pending Date']);\
+    s.getRange('A1:D1').setFontWeight('bold').setBackground('#d9d9d9');\
+  \}\
+\
+  // Chart History \'97 Date | Track | Rank\
+  if (!ss.getSheetByName(HISTORY_SHEET_NAME)) \{\
+    const s = ss.insertSheet(HISTORY_SHEET_NAME);\
+    s.appendRow(['Date','Song / Artist','Rank','Chart Type']);\
+s.getRange('A1:D1').setFontWeight('bold').setBackground('#d9d9d9');\
+    s.setFrozenRows(1);\
+  \}\
+\
+  // Live State \'97 single data row: Video Index | Start Timestamp (ms)\
+if (!ss.getSheetByName(LIVE_STATE_SHEET)) \{\
+  const s = ss.insertSheet(LIVE_STATE_SHEET);\
+  s.appendRow(['Video Index', 'Start Timestamp (ms)']);\
+  s.getRange('A1:B1').setFontWeight('bold').setBackground('#ede9fe').setFontColor('#7c3aed');\
+  s.appendRow([0, Date.now()]); // start at video 0\
+\}\
+\
+if (!ss.getSheetByName(COVER_CACHE_SHEET)) \{\
+    const s = ss.insertSheet(COVER_CACHE_SHEET);\
+    s.appendRow(['Track', 'Cover URL']);\
+    s.getRange('A1:B1').setFontWeight('bold').setBackground('#d9d9d9');\
+    s.setFrozenRows(1);\
+  \}\
+\
+  // OPM Artists \'97 Artist Name (add/remove directly in this sheet)\
+  if (!ss.getSheetByName(OPM_ARTISTS_SHEET)) \{\
+    const s = ss.insertSheet(OPM_ARTISTS_SHEET);\
+    s.appendRow(['Artist Name']);\
+    s.getRange('A1').setFontWeight('bold').setBackground('#fce7f3').setFontColor('#be185d');\
+    s.setFrozenRows(1);\
+    const rows = DEFAULT_OPM_ARTISTS.map(a => [a]);\
+    s.getRange(2, 1, rows.length, 1).setValues(rows);\
+  \}\
+\
+  // Live Videos \'97 Title (optional) | YouTube URL\
+  if (!ss.getSheetByName(LIVE_SHEET_NAME)) \{\
+    const s = ss.insertSheet(LIVE_SHEET_NAME);\
+    s.appendRow(['Title (optional)','YouTube URL']);\
+    s.getRange('A1:B1').setFontWeight('bold').setBackground('#ede9fe').setFontColor('#7c3aed');\
+    s.setFrozenRows(1);\
+  \}\
+\
+  // Live Chat \'97 Timestamp | Name | Message\
+  if (!ss.getSheetByName(CHAT_SHEET_NAME)) \{\
+    const s = ss.insertSheet(CHAT_SHEET_NAME);\
+    s.appendRow(['Timestamp','Name','Message']);\
+    s.getRange('A1:C1').setFontWeight('bold').setBackground('#d9d9d9');\
+    s.setFrozenRows(1);\
+  \}\
+\}\
+\
+function fmtDate(val) \{\
+  if (val instanceof Date) \{\
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');\
+  \}\
+  return String(val).substring(0, 10);\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  OPM ARTISTS (from sheet) \u9472 \u9472 \u9472 \
+function getOPMArtistsArray() \{\
+  try \{\
+    const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const sheet = ss.getSheetByName(OPM_ARTISTS_SHEET);\
+    if (!sheet) return [];\
+    return sheet.getDataRange().getValues()\
+      .slice(1)\
+      .map(r => String(r[0]).trim())\
+      .filter(a => a.length > 0);\
+  \} catch(e) \{ return []; \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  LIVE VIDEOS \u9472 \u9472 \u9472 \
+function getLiveVideos() \{\
+  try \{\
+    const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const sheet = ss.getSheetByName(LIVE_SHEET_NAME);\
+    if (!sheet || sheet.getLastRow() <= 1) return [];\
+    return sheet.getDataRange().getValues().slice(1)\
+      .filter(r => String(r[1]||'').trim().length > 0)\
+      .map(r => (\{\
+        title:   String(r[0]||'').trim(),\
+        url:     String(r[1]||'').trim(),\
+        fileId:  extractDriveId(String(r[1]||'').trim())\
+      \}))\
+      .filter(v => v.fileId);\
+  \} catch(e) \{ return []; \}\
+\}\
+\
+function extractDriveId(url) \{\
+  // Handles /file/d/FILE_ID/view  and  ?id=FILE_ID  and  /open?id=FILE_ID\
+  const m = url.match(/\\/file\\/d\\/([a-zA-Z0-9_-]\{10,\})/) ||\
+            url.match(/[?&]id=([a-zA-Z0-9_-]\{10,\})/);\
+  return m ? m[1] : null;\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  LIVE CHAT \u9472 \u9472 \u9472 \
+function getChatMessages() \{\
+  try \{\
+    const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const sheet = ss.getSheetByName(CHAT_SHEET_NAME);\
+    if (!sheet || sheet.getLastRow() <= 1) return [];\
+    return sheet.getDataRange().getValues().slice(1).slice(-80).map(row => (\{\
+      time:    row[0] ? Utilities.formatDate(new Date(row[0]), Session.getScriptTimeZone(), 'MMM d, HH:mm') : '',\
+      name:    String(row[1]||'').substring(0,30),\
+      message: String(row[2]||'').substring(0,300)\
+    \}));\
+  \} catch(e) \{ return []; \}\
+\}\
+\
+function sendChatMessage(name, message) \{\
+  try \{\
+    name    = String(name   ||'').trim().substring(0,30);\
+    message = String(message||'').trim().substring(0,300);\
+    if (!name || !message) return false;\
+    const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const sheet = ss.getSheetByName(CHAT_SHEET_NAME);\
+    sheet.appendRow([new Date(), name, message]);\
+    const last = sheet.getLastRow();\
+    if (last > 501) sheet.deleteRows(2, last - 501);\
+    return true;\
+  \} catch(e) \{ return false; \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  MAIN CHART UPDATE \u9472 \u9472 \u9472 \
+// Run on a Daily Time-Driven Trigger.\
+// \uc0\u9472 \u9472 \u9472  MAIN CHART UPDATE \u9472 \u9472 \u9472 \
+// \uc0\u9472 \u9472 \u9472  MAIN CHART UPDATE \u9472 \u9472 \u9472 \
+function updateBillboardChart() \{\
+  setupSheets();\
+  const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  const tz    = Session.getScriptTimeZone();\
+  const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');\
+\
+  promotePendingVotes(ss, today);\
+\
+  // \uc0\u9472 \u9472  Step 1: Fetch all platforms \u9472 \u9472 \
+  const rawByPlatform = \{\};\
+  for (const [platform, url] of Object.entries(PLATFORM_URLS)) \{\
+    Logger.log(`Fetching $\{platform\}...`);\
+    rawByPlatform[platform] = fetchKworbData(url);\
+  \}\
+\
+  // \uc0\u9472 \u9472  Step 2: Build the "allowed" track list from anchor platforms \u9472 \u9472 \
+  const anchorPlatforms = ['Spotify', 'AppleMusic', 'iTunes', 'Deezer'];\
+  const anchorNormKeys  = new Set();\
+  const canonicalMap    = \{\};\
+\
+  anchorPlatforms.forEach(platform => \{\
+    rawByPlatform[platform].forEach(item => \{\
+      const normKey = normalizeTrack(item.track);\
+      anchorNormKeys.add(normKey);\
+      if (!canonicalMap[normKey]) \{\
+        canonicalMap[normKey] = parseTrack(item.track).canonical;\
+      \}\
+    \});\
+  \});\
+\
+  // \uc0\u9472 \u9472  Step 3: Compile scores \u9472 \u9472 \
+  const compiledData = \{\};\
+\
+  for (const [platform, items] of Object.entries(rawByPlatform)) \{\
+    items.forEach(item => \{\
+      const normKey = normalizeTrack(item.track);\
+      if (!anchorPlatforms.includes(platform) && !anchorNormKeys.has(normKey)) return;\
+\
+      const points = Math.max(101 - item.rank, 1);\
+      if (!anchorNormKeys.has(normKey) && !anchorPlatforms.includes(platform)) return;\
+\
+      if (!canonicalMap[normKey]) \{\
+        canonicalMap[normKey] = parseTrack(item.track).canonical;\
+      \}\
+\
+      if (!compiledData[normKey]) \{\
+        compiledData[normKey] = \{\
+          track:      canonicalMap[normKey],\
+          total:      0,\
+          Spotify:    0,\
+          YouTube:    0,\
+          Deezer:     0,\
+          iTunes:     0,\
+          AppleMusic: 0,\
+          Shazam:     0,\
+          votes:      0,\
+          isAnchor:   false\
+        \};\
+      \}\
+\
+      if (anchorPlatforms.includes(platform)) compiledData[normKey].isAnchor = true;\
+\
+      if (points > compiledData[normKey][platform]) \{\
+        compiledData[normKey].total    += points - compiledData[normKey][platform];\
+        compiledData[normKey][platform] = points;\
+      \}\
+    \});\
+  \}\
+\
+  // \uc0\u9472 \u9472  Step 4: Drop non-anchored entries \u9472 \u9472 \
+  const filteredData = \{\};\
+  for (const [key, val] of Object.entries(compiledData)) \{\
+    if (val.isAnchor) filteredData[key] = val;\
+  \}\
+\
+  // \uc0\u9472 \u9472  Step 5: Confirmed votes \u9472 \u9472 \
+  const voteSheet = ss.getSheetByName(VOTE_SHEET_NAME);\
+  voteSheet.getDataRange().getValues().slice(1).forEach(row => \{\
+    const rawTrack  = String(row[0]);\
+    const confirmed = parseInt(row[1]) || 0;\
+    if (confirmed <= 0) return;\
+    const normKey = normalizeTrack(rawTrack);\
+    if (filteredData[normKey]) \{\
+      filteredData[normKey].votes  = confirmed;\
+      filteredData[normKey].total += confirmed * VOTE_POINTS;\
+    \} else \{\
+      const parsed = parseTrack(rawTrack);\
+      filteredData[normKey] = \{\
+        track:      parsed.canonical,\
+        total:      confirmed * VOTE_POINTS,\
+        Spotify:    0,\
+        YouTube:    0,\
+        Deezer:     0,\
+        iTunes:     0,\
+        AppleMusic: 0,\
+        Shazam:     0,\
+        votes:      confirmed,\
+        isAnchor:   true\
+      \};\
+    \}\
+  \});\
+\
+  const sortedArray = Object.values(filteredData).sort((a, b) => b.total - a.total);\
+\
+  // \uc0\u9472 \u9472  Step 6: Get historical tracks BEFORE saving today's snapshot \u9472 \u9472 \
+  const historicalTracks = getAllHistoricalTracks(ss, today);\
+\
+  // Save ALL tracks to history \'97 filtering to top 50/100 happens at read time\
+  saveHistorySnapshot(ss, today, sortedArray, 'global');\
+\
+  const prevGlobalRanks = getPreviousDayRanks(ss, today, 'global');\
+\
+  // \uc0\u9472 \u9472  Step 7: Build output rows \u9472 \u9472 \
+  const opmArtistsList2 = getOPMArtistsArray();\
+  function isOPMTrack(track) \{\
+    const l = track.toLowerCase();\
+    return opmArtistsList2.some(a => l.includes(a.toLowerCase()));\
+  \}\
+\
+  // Build previous day OPM ranks from ALL previous global history\
+  const prevDayGlobalRows = Object.entries(prevGlobalRanks)\
+    .map(([track, rank]) => (\{ track, rank \}))\
+    .sort((a, b) => a.rank - b.rank);\
+  const prevOpmRows  = prevDayGlobalRows.filter(r => isOPMTrack(r.track));\
+  const prevOpmRanks = \{\};\
+  prevOpmRows.forEach((r, i) => \{ prevOpmRanks[r.track] = i + 1; \});\
+\
+  const todayOpmSorted = sortedArray.filter(r => isOPMTrack(r.track));\
+\
+  const outputData = sortedArray.map((row, i) => \{\
+    const globalRank = i + 1;\
+    const opmRank    = todayOpmSorted.findIndex(r => r.track === row.track);\
+    const todayOpmRank = opmRank !== -1 ? opmRank + 1 : null;\
+\
+    // Previous ranks (enforce limits)\
+    const prevG   = (prevGlobalRanks[row.track] && prevGlobalRanks[row.track] <= 100)\
+                    ? prevGlobalRanks[row.track] : undefined;\
+    const prevOpm = (prevOpmRanks[row.track] && prevOpmRanks[row.track] <= 50)\
+                    ? prevOpmRanks[row.track] : undefined;\
+\
+    const hadHistoryBefore = historicalTracks.has(row.track);\
+\
+    let movG;\
+    if (prevG !== undefined) \{\
+      movG = globalRank < prevG ? 'UP'\
+           : globalRank > prevG ? 'DOWN'\
+           :                      'SAME';\
+    \} else if (hadHistoryBefore) \{\
+      movG = 'RE-ENTRY';\
+    \} else \{\
+      movG = 'NEW';\
+    \}\
+\
+    return [\
+      globalRank,\
+      row.track,\
+      row.total,\
+      row.Spotify,\
+      row.YouTube,\
+      row.Deezer,\
+      row.iTunes,\
+      row.AppleMusic,\
+      row.Shazam,\
+      row.votes,\
+      movG\
+    ];\
+  \});\
+\
+  // \uc0\u9472 \u9472  Step 8: Write to sheet \u9472 \u9472 \
+  const coverCache = buildCoverCache(ss);\
+  const chartSheet = ss.getSheetByName(CHART_SHEET_NAME);\
+  if (chartSheet.getLastRow() > 1) \{\
+    chartSheet.getRange(2, 1, chartSheet.getLastRow() - 1, 12).clearContent();\
+  \}\
+  if (outputData.length > 0) \{\
+    const fullData = outputData.map(row => [...row, coverCache[row[1]] || '']);\
+    chartSheet.getRange(2, 1, fullData.length, 12).setValues(fullData);\
+  \}\
+\
+  fetchMissingCovers(ss, sortedArray, coverCache);\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  TRACK NORMALIZATION \u9472 \u9472 \u9472 \
+// Strips featuring/with credits and punctuation differences so variant titles merge.\
+function normalizeTrack(raw) \{\
+  let s = raw.toLowerCase().trim();\
+\
+  // Split into "artist - title" parts so we normalize each side\
+  const dash = s.indexOf(' - ');\
+  let artist = dash !== -1 ? s.substring(0, dash).trim()      : '';\
+  let title  = dash !== -1 ? s.substring(dash + 3).trim()     : s;\
+\
+  // Remove featuring clauses in the title:\
+  // handles: feat. / ft. / featuring / with / w/ \'97 inside parens, brackets, or bare\
+  title = title\
+    .replace(/\\s*[\\(\\[]\\s*(feat\\.?|ft\\.?|featuring|with|w\\/)[^\\)\\]]*[\\)\\]]/gi, '')\
+    .replace(/\\s+(feat\\.?|ft\\.?|featuring)\\s+.*/gi, '')\
+    // Remove trailing "(w/ ...)" or "w/ ..." pattern without parens\
+    .replace(/\\s*\\(w\\/[^)]*\\)/gi, '')\
+    .replace(/\\s+w\\/\\s+.*/gi, '')\
+    .trim();\
+\
+  // Remove featuring from artist side too (e.g. "Ben&Ben feat. Juan Karlos")\
+  artist = artist\
+    .replace(/\\s*(feat\\.?|ft\\.?|featuring|with|w\\/)\\s+.*/gi, '')\
+    .trim();\
+\
+  // Normalize punctuation: collapse whitespace, drop apostrophes, strip non-alphanum except spaces\
+  function clean(str) \{\
+    return str\
+      .replace(/[''`]/g, '')          // smart/straight apostrophes\
+      .replace(/&/g, 'and')           // & \uc0\u8594  and\
+      .replace(/[^a-z0-9\\s]/g, ' ')  // everything else \uc0\u8594  space\
+      .replace(/\\s+/g, ' ')\
+      .trim();\
+  \}\
+\
+  return clean(artist) + ' - ' + clean(title);\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  COVER URL HELPERS \u9472 \u9472 \u9472 \
+\
+// Read track \uc0\u8594  coverUrl from the existing sheet before a chart update\
+function buildCoverCache(ss) \{\
+  const sheet = ss.getSheetByName(CHART_SHEET_NAME);\
+  if (!sheet || sheet.getLastRow() <= 1 || sheet.getLastColumn() < 12) return \{\};\
+  const cache = \{\};\
+  sheet.getRange(2, 1, sheet.getLastRow() - 1, 12).getValues()\
+    .forEach(row => \{ if (row[1] && row[11]) cache[String(row[1])] = String(row[11]); \});\
+  return cache;\
+\}\
+\
+// Fetch iTunes cover art for tracks missing a URL, write directly to col 12\
+function fetchMissingCovers(ss, sortedArray, existingCache) \{\
+  const sheet      = ss.getSheetByName(CHART_SHEET_NAME);\
+  const cacheSheet = ss.getSheetByName(COVER_CACHE_SHEET);\
+  const limit      = sortedArray.length;\
+\
+  // Build existing cover cache map from Cover Cache sheet\
+  const persistentCache = \{\};\
+  if (cacheSheet && cacheSheet.getLastRow() > 1) \{\
+    cacheSheet.getDataRange().getValues().slice(1).forEach(r => \{\
+      if (r[0] && r[1]) persistentCache[String(r[0])] = String(r[1]);\
+    \});\
+  \}\
+\
+  for (let i = 0; i < limit; i++) \{\
+    const track = sortedArray[i].track;\
+\
+    // Use persistent cache if available\
+    if (!existingCache[track] && persistentCache[track]) \{\
+      sheet.getRange(i + 2, 12).setValue(persistentCache[track]);\
+      existingCache[track] = persistentCache[track];\
+    \}\
+\
+    if (existingCache[track]) continue;\
+\
+    const dash          = track.indexOf(' - ');\
+    const fullArtist    = dash !== -1 ? track.substring(0, dash).trim() : '';\
+    const primaryArtist = fullArtist.split(',')[0].trim();\
+    const title         = dash !== -1 ? track.substring(dash + 3).trim() : track;\
+\
+    const queries = [\
+      (primaryArtist + ' ' + title).trim(),\
+      title.trim()\
+    ];\
+\
+    let cover = '';\
+\
+    for (const q of queries) \{\
+      if (cover) break;\
+\
+      try \{\
+        const res  = UrlFetchApp.fetch(\
+          'https://api.deezer.com/search?q=' + encodeURIComponent(q) + '&limit=1',\
+          \{ muteHttpExceptions: true \}\
+        );\
+        const text = res.getContentText();\
+        if (text && text.trim().startsWith('\{')) \{\
+          const json = JSON.parse(text);\
+          if (json.data && json.data[0] && json.data[0].album) \{\
+            cover = json.data[0].album.cover_xl || json.data[0].album.cover_big || json.data[0].album.cover_medium || '';\
+          \}\
+        \}\
+      \} catch(e) \{ Logger.log('Deezer cover error ' + q + ': ' + e); \}\
+\
+      if (cover) break;\
+\
+      try \{\
+        Utilities.sleep(300);\
+        const res  = UrlFetchApp.fetch(\
+          'https://itunes.apple.com/search?term=' + encodeURIComponent(q) + '&entity=song&limit=1&country=ph',\
+          \{ muteHttpExceptions: true \}\
+        );\
+        const text = res.getContentText();\
+        if (text && text.trim().startsWith('\{')) \{\
+          const json = JSON.parse(text);\
+          if (json.results && json.results[0] && json.results[0].artworkUrl100) \{\
+            cover = json.results[0].artworkUrl100\
+              .replace('100x100bb.jpg', '600x600bb.jpg')\
+              .replace('100x100bb',     '600x600bb')\
+              .replace('100x100',       '600x600');\
+          \}\
+        \}\
+      \} catch(e) \{ Logger.log('iTunes cover error ' + q + ': ' + e); \}\
+    \}\
+\
+    if (cover) \{\
+      sheet.getRange(i + 2, 12).setValue(cover);\
+      existingCache[track] = cover;\
+\
+      // Persist to Cover Cache sheet\
+      if (cacheSheet) \{\
+        if (persistentCache[track]) \{\
+          // Update existing row\
+          const data = cacheSheet.getDataRange().getValues();\
+          for (let r = 1; r < data.length; r++) \{\
+            if (String(data[r][0]) === track) \{\
+              cacheSheet.getRange(r + 1, 2).setValue(cover);\
+              break;\
+            \}\
+          \}\
+        \} else \{\
+          cacheSheet.appendRow([track, cover]);\
+          persistentCache[track] = cover;\
+        \}\
+      \}\
+    \}\
+\
+    Utilities.sleep(250);\
+  \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  VOTE PENDING \u8594  CONFIRMED \u9472 \u9472 \u9472 \
+function promotePendingVotes(ss, today) \{\
+  const sheet = ss.getSheetByName(VOTE_SHEET_NAME);\
+  const data  = sheet.getDataRange().getValues();\
+  for (let i = 1; i < data.length; i++) \{\
+    const pending = parseInt(data[i][2]) || 0;\
+    const pDate   = data[i][3] ? String(data[i][3]).substring(0,10) : '';\
+    if (pending > 0 && pDate && pDate < today) \{\
+      sheet.getRange(i+1,2).setValue((parseInt(data[i][1])||0) + pending);\
+      sheet.getRange(i+1,3).setValue(0);\
+      sheet.getRange(i+1,4).setValue('');\
+    \}\
+  \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  HISTORY SNAPSHOT (365-day window) \u9472 \u9472 \u9472 \
+// \uc0\u9472 \u9472 \u9472  HISTORY SNAPSHOT \'97 replaces today's rows instead of skipping \u9472 \u9472 \u9472 \
+function saveHistorySnapshot(ss, today, sortedArray, chartType) \{\
+  const sheet = ss.getSheetByName(HISTORY_SHEET_NAME);\
+  if (!sheet) return;\
+  if (!sortedArray || !sortedArray.length) \{\
+    Logger.log('saveHistorySnapshot: sortedArray is empty \'97 nothing saved for ' + today);\
+    return;\
+  \}\
+\
+  // \uc0\u9472 \u9472  Wipe any existing rows for today+chartType (bottom-up to keep indices stable) \u9472 \u9472 \
+  if (sheet.getLastRow() > 1) \{\
+    const existing = sheet.getDataRange().getValues();\
+    for (let i = existing.length - 1; i >= 1; i--) \{\
+      if (fmtDate(existing[i][0]) === today && String(existing[i][3] || '') === chartType) \{\
+        sheet.deleteRow(i + 1);\
+      \}\
+    \}\
+  \}\
+\
+  // \uc0\u9472 \u9472  Append fresh snapshot \u9472 \u9472 \
+  const rows = sortedArray.map((r, i) => [today, r.track, i + 1, chartType]);\
+  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, 4).setValues(rows);\
+  pruneOldHistory(sheet);\
+  Logger.log('saveHistorySnapshot: saved ' + rows.length + ' rows for ' + today + ' [' + chartType + ']');\
+\}\
+\
+\
+// \uc0\u9472 \u9472 \u9472  9AM DAILY FINALIZE \u9472 \u9472 \u9472 \
+function finalizeAndResetDaily() \{\
+  setupSheets();\
+  const ss  = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  const tz  = Session.getScriptTimeZone();\
+  const now = new Date();\
+\
+  // We finalize for YESTERDAY\
+  const yesterdayDate = new Date(now);\
+  yesterdayDate.setDate(yesterdayDate.getDate() - 1);\
+  const yesterday = Utilities.formatDate(yesterdayDate, tz, 'yyyy-MM-dd');\
+  const today     = Utilities.formatDate(now, tz, 'yyyy-MM-dd');\
+\
+  Logger.log('finalizeAndResetDaily started \'97 finalizing ' + yesterday);\
+\
+  // \uc0\u9472 \u9472  Promote pending votes that are dated yesterday or earlier \u9472 \u9472 \
+  promotePendingVotes(ss, today);\
+\
+  // \uc0\u9472 \u9472  Read accumulated totals \u9472 \u9472 \
+  const accSheet     = ss.getSheetByName(ACCUMULATOR_SHEET);\
+  const compiledData = \{\};\
+\
+  if (!accSheet || accSheet.getLastRow() <= 1) \{\
+    Logger.log('Accumulator empty \'97 falling back to current chart sheet data');\
+    // Fall back: read from current Combined Chart sheet\
+    const chartSheet = ss.getSheetByName(CHART_SHEET_NAME);\
+    if (chartSheet && chartSheet.getLastRow() > 1) \{\
+      chartSheet.getDataRange().getValues().slice(1).forEach(row => \{\
+        if (!row[1]) return;\
+        const track = String(row[1]);\
+        compiledData[track] = \{\
+          track,\
+          total:      Number(row[2]) || 0,\
+          Spotify:    Number(row[3]) || 0,\
+          YouTube:    Number(row[4]) || 0,\
+          Deezer:     Number(row[5]) || 0,\
+          iTunes:     Number(row[6]) || 0,\
+          AppleMusic: Number(row[7]) || 0,\
+          Shazam:     Number(row[8]) || 0,\
+          votes:      Number(row[9]) || 0,\
+          isAnchor:   true\
+        \};\
+      \});\
+    \}\
+  \} else \{\
+    accSheet.getDataRange().getValues().slice(1).forEach(row => \{\
+      if (!row[0]) return;\
+      const track = String(row[0]);\
+      compiledData[track] = \{\
+        track,\
+        total:      Number(row[7]) || 0,\
+        Spotify:    Number(row[1]) || 0,\
+        YouTube:    Number(row[2]) || 0,\
+        Deezer:     Number(row[3]) || 0,\
+        iTunes:     Number(row[4]) || 0,\
+        AppleMusic: Number(row[5]) || 0,\
+        Shazam:     Number(row[6]) || 0,\
+        votes:      0,\
+        isAnchor:   true\
+      \};\
+    \});\
+    Logger.log('Read ' + Object.keys(compiledData).length + ' tracks from accumulator');\
+  \}\
+\
+  if (!Object.keys(compiledData).length) \{\
+    Logger.log('finalizeAndResetDaily: no data to finalize \'97 aborting');\
+    return;\
+  \}\
+\
+  // \uc0\u9472 \u9472  Overlay confirmed votes \u9472 \u9472 \
+  const voteSheet = ss.getSheetByName(VOTE_SHEET_NAME);\
+  if (voteSheet && voteSheet.getLastRow() > 1) \{\
+    const voteData = voteSheet.getDataRange().getValues().slice(1);\
+\
+    voteData.forEach(row => \{\
+      const confirmed     = parseInt(row[1]) || 0;\
+      const pending       = parseInt(row[2]) || 0;\
+      const pendDate      = row[3] ? fmtDate(row[3]) : '';\
+      const yesterdayPend = (pendDate <= yesterday) ? pending : 0;\
+      const totalVotes    = confirmed + yesterdayPend;\
+      if (totalVotes <= 0) return;\
+\
+      const normKey = normalizeTrack(String(row[0]));\
+      for (const val of Object.values(compiledData)) \{\
+        if (normalizeTrack(val.track) === normKey) \{\
+          val.votes   = totalVotes;\
+          val.total  += totalVotes * VOTE_POINTS;\
+          break;\
+        \}\
+      \}\
+    \});\
+\
+    // Promote yesterday's pending \uc0\u8594  confirmed\
+    for (let i = 0; i < voteData.length; i++) \{\
+      const pending  = parseInt(voteData[i][2]) || 0;\
+      const pendDate = voteData[i][3] ? fmtDate(voteData[i][3]) : '';\
+      if (pending > 0 && pendDate && pendDate <= yesterday) \{\
+        voteSheet.getRange(i + 2, 2).setValue((parseInt(voteData[i][1]) || 0) + pending);\
+        voteSheet.getRange(i + 2, 3).setValue(0);\
+        voteSheet.getRange(i + 2, 4).setValue('');\
+      \}\
+    \}\
+  \}\
+\
+  const sortedArray = Object.values(compiledData).sort((a, b) => b.total - a.total);\
+  Logger.log('Finalizing ' + sortedArray.length + ' tracks for ' + yesterday);\
+\
+  // \uc0\u9472 \u9472  Save to Chart History under yesterday \u9472 \u9472 \
+  const historicalTracks = getAllHistoricalTracks(ss, yesterday);\
+  saveHistorySnapshot(ss, yesterday, sortedArray, 'global');\
+\
+  // \uc0\u9472 \u9472  Write final Combined Chart \u9472 \u9472 \
+  const prevGlobalRanks = getPreviousDayRanks(ss, yesterday, 'global');\
+  const coverCache      = buildCoverCache(ss);\
+  const chartSheet      = ss.getSheetByName(CHART_SHEET_NAME);\
+\
+  if (chartSheet.getLastRow() > 1) \{\
+    chartSheet.getRange(2, 1, chartSheet.getLastRow() - 1, 12).clearContent();\
+  \}\
+\
+  if (sortedArray.length > 0) \{\
+    const outputRows = sortedArray.map((row, i) => \{\
+      const globalRank = i + 1;\
+      const prevG      = prevGlobalRanks[row.track];\
+      let movG;\
+      if      (prevG !== undefined && globalRank < prevG) movG = 'UP';\
+      else if (prevG !== undefined && globalRank > prevG) movG = 'DOWN';\
+      else if (prevG !== undefined)                       movG = 'SAME';\
+      else if (historicalTracks.has(row.track))           movG = 'RE-ENTRY';\
+      else                                                movG = 'NEW';\
+\
+      return [\
+        globalRank, row.track, row.total,\
+        row.Spotify, row.YouTube, row.Deezer,\
+        row.iTunes,  row.AppleMusic, row.Shazam,\
+        row.votes, movG, coverCache[row.track] || ''\
+      ];\
+    \});\
+\
+    chartSheet.getRange(2, 1, outputRows.length, 12).setValues(outputRows);\
+  \}\
+\
+  fetchMissingCovers(ss, sortedArray, coverCache);\
+\
+  // \uc0\u9472 \u9472  Reset accumulator \u9472 \u9472 \
+  if (accSheet && accSheet.getLastRow() > 1) \{\
+    accSheet.getRange(2, 1, accSheet.getLastRow() - 1, accSheet.getLastColumn()).clearContent();\
+  \}\
+  PropertiesService.getScriptProperties().setProperty('ACCUMULATOR_DATE', today);\
+  Logger.log('finalizeAndResetDaily complete \'97 reset accumulator for ' + today);\
+\}\
+\
+function pruneOldHistory(sheet) \{\
+  const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 365);\
+  const cutoffStr = Utilities.formatDate(cutoff, Session.getScriptTimeZone(), 'yyyy-MM-dd');\
+  const data = sheet.getDataRange().getValues();\
+  let del = 0;\
+  for (let i = 1; i < data.length; i++) \{ if (fmtDate(data[i][0]) < cutoffStr) del++; else break; \}\
+  if (del > 0) sheet.deleteRows(2, del);\
+\}\
+\
+function getPreviousDayRanks(ss, today, chartType) \{\
+  const sheet = ss.getSheetByName(HISTORY_SHEET_NAME);\
+  const data  = sheet.getDataRange().getValues();\
+  const past  = new Set();\
+  for (let i = 1; i < data.length; i++) \{\
+    const d = fmtDate(data[i][0]);\
+    const t = String(data[i][3] || '');\
+    if (d < today && t === chartType) past.add(d);\
+  \}\
+  if (!past.size) return \{\};\
+  const prev  = [...past].sort().pop();\
+  const ranks = \{\};\
+  // Return ALL tracks from previous day \'97 callers enforce their own rank limits\
+  for (let i = 1; i < data.length; i++) \{\
+    if (fmtDate(data[i][0]) === prev && String(data[i][3] || '') === chartType) \{\
+      ranks[data[i][1]] = parseInt(data[i][2]);\
+    \}\
+  \}\
+  return ranks;\
+\}\
+\
+function getTrackHistory(track, chartType) \{\
+  try \{\
+    const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const sheet = ss.getSheetByName(HISTORY_SHEET_NAME);\
+    if (!sheet || sheet.getLastRow() <= 1) return [];\
+\
+    const tz        = Session.getScriptTimeZone();\
+    const today     = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');\
+    const cutoff    = new Date(); cutoff.setDate(cutoff.getDate() - 30);\
+    const cutoffStr = Utilities.formatDate(cutoff, tz, 'yyyy-MM-dd');\
+\
+    const lookupType = (chartType === 'vote') ? 'global' : chartType;\
+\
+    return sheet.getDataRange().getValues().slice(1)\
+      .filter(r => \{\
+        const d = fmtDate(r[0]);\
+        return String(r[1]) === track &&\
+               String(r[3] || '') === lookupType &&\
+               d >= cutoffStr &&\
+               d <= today;          // \uc0\u8592  was d < today, now includes today\
+      \})\
+      .sort((a, b) => fmtDate(b[0]).localeCompare(fmtDate(a[0])))\
+      .map(r => [fmtDate(r[0]), parseInt(r[2])]);\
+  \} catch(e) \{\
+    Logger.log('getTrackHistory error: ' + e);\
+    return [];\
+  \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  KWORB SCRAPER \u9472 \u9472 \u9472 \
+function fetchKworbData(url) \{\
+  try \{\
+    const html  = UrlFetchApp.fetch(url).getContentText();\
+    const tbody = (html.match(/<tbody>([\\s\\S]*?)<\\/tbody>/) || [])[1];\
+    if (!tbody) return [];\
+    const rowRx = /<tr>([\\s\\S]*?)<\\/tr>/g;\
+    const out = []; let rank = 1, m;\
+    while ((m = rowRx.exec(tbody)) !== null && rank <= 100) \{\
+      const cells = []; const cellRx = /<td[^>]*>([\\s\\S]*?)<\\/td>/g; let c;\
+      while ((c = cellRx.exec(m[1])) !== null) \{\
+        let t = c[1].replace(/<[^>]+>/g,'').trim().replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"');\
+        cells.push(t);\
+      \}\
+      let track = '';\
+      for (let i = 0; i < cells.length; i++) \{ if (cells[i].length > 5 && isNaN(cells[i]) && cells[i].includes(' - ')) \{ track = cells[i]; break; \} \}\
+      if (track) \{ out.push(\{ rank, track \}); rank++; \}\
+    \}\
+    return out;\
+  \} catch(e) \{ Logger.log('Scrape error ' + url + ': ' + e); return []; \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  VOTING \u9472 \u9472 \u9472 \
+function addVoteToDatabase(trackName) \{\
+  const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  const sheet = ss.getSheetByName(VOTE_SHEET_NAME);\
+  const data  = sheet.getDataRange().getValues();\
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');\
+  let found = false;\
+  for (let i = 1; i < data.length; i++) \{\
+    if (data[i][0] === trackName) \{\
+      sheet.getRange(i+1,3).setValue((parseFloat(data[i][2])||0)+0.1);\
+      sheet.getRange(i+1,4).setValue(today);\
+      found = true; break;\
+    \}\
+  \}\
+  if (!found) sheet.appendRow([trackName, 0, 0.1, today]);\
+  return true;\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  MAIN DATA CALL \u9472 \u9472 \u9472 \
+// Row layout: [0]Rank [1]Track [2]Total [3-8]Platforms [9]Votes [10]Movement [11]CoverURL\
+// Cover URL comes directly from the sheet \'97 no iTunes fetch here (fast load).\
+function getChartDataForWeb() \{\
+  try \{\
+    const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const sheet = ss.getSheetByName(CHART_SHEET_NAME);\
+    if (!sheet) return \{ status:'error', message:'Chart sheet not found. Run updateBillboardChart first.' \};\
+    const lastRow = sheet.getLastRow();\
+    if (lastRow <= 1) return \{ status:'empty', data:[], opmArtists: getOPMArtistsArray() \};\
+\
+    const numCols = Math.max(sheet.getLastColumn(), 12);\
+    const data = sheet.getRange(2, 1, lastRow - 1, numCols).getValues()\
+      .map(row => \{ while (row.length < 12) row.push(''); return row.slice(0, 12); \});\
+\
+    const opmArtists = getOPMArtistsArray();\
+\
+    function isOPMArtist(trackStr) \{\
+      var d = trackStr.indexOf(' - ');\
+      var artistField = (d !== -1 ? trackStr.substring(0, d) : trackStr).toLowerCase().trim();\
+      return opmArtists.some(function(a) \{\
+        var name    = a.toLowerCase().trim();\
+        var escaped = name.replace(/[.*+?^$\{\}()|[\\]\\\\]/g, '\\\\$&');\
+        var re      = new RegExp('(?:^|,\\\\s*)' + escaped + '(?:\\\\s*,|\\\\s*$)', 'i');\
+        return re.test(artistField);\
+      \});\
+    \}\
+\
+    const histSheet   = ss.getSheetByName(HISTORY_SHEET_NAME);\
+    const opmStats    = \{\};\
+    const globalStats = \{\};\
+\
+    const tz    = Session.getScriptTimeZone();\
+    const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');\
+\
+    // Sets for RE-ENTRY detection \'97 strictly before today\
+    const opmHistoryBeforeToday    = new Set();\
+    const globalHistoryBeforeToday = new Set();\
+\
+    if (histSheet && histSheet.getLastRow() > 1) \{\
+      const hist = histSheet.getDataRange().getValues().slice(1);\
+\
+      // \uc0\u9472 \u9472  Collect all past global dates \u9472 \u9472 \
+      const allDates = new Set();\
+      hist.forEach(r => \{\
+        if (String(r[3] || '') === 'global') allDates.add(fmtDate(r[0]));\
+      \});\
+      const sortedDates = [...allDates].sort();\
+      const prevDate = sortedDates.filter(d => d < today).pop() || null;\
+\
+      // \uc0\u9472 \u9472  Group all global history rows by date \u9472 \u9472 \
+      const byDate = \{\};\
+      hist.forEach(r => \{\
+        if (String(r[3] || '') !== 'global') return;\
+        const d = fmtDate(r[0]);\
+        if (!byDate[d]) byDate[d] = [];\
+        byDate[d].push(\{ track: String(r[1]), rank: parseInt(r[2]) || 9999 \});\
+      \});\
+\
+      // \uc0\u9472 \u9472  For each date, compute OPM-local ranks dynamically \u9472 \u9472 \
+      const opmRankByDateTrack  = \{\};\
+      const globRankByDateTrack = \{\};\
+\
+      Object.keys(byDate).forEach(function(d) \{\
+        const rows = byDate[d].sort((a, b) => a.rank - b.rank);\
+        rows.forEach(function(row) \{\
+          globRankByDateTrack[d + ':' + row.track] = row.rank;\
+        \});\
+        const opmRows = rows.filter(row => isOPMArtist(row.track));\
+        opmRows.forEach(function(row, i) \{\
+          opmRankByDateTrack[d + ':' + row.track] = i + 1;\
+        \});\
+      \});\
+\
+      // \uc0\u9472 \u9472  Tracks with history STRICTLY before today (for RE-ENTRY detection) \u9472 \u9472 \
+      hist.forEach(r => \{\
+        if (String(r[3] || '') !== 'global') return;\
+        const date  = fmtDate(r[0]);\
+        if (date >= today) return;\
+        const track = String(r[1]);\
+        const gRank = parseInt(r[2]) || 9999;\
+        const oRank = opmRankByDateTrack[date + ':' + track] || null;\
+\
+        if (gRank <= 100) globalHistoryBeforeToday.add(track);\
+        if (oRank !== null && isOPMArtist(track) && oRank <= 50) opmHistoryBeforeToday.add(track);\
+      \});\
+\
+      // \uc0\u9472 \u9472  Build stats \'97 enforce rank limits \u9472 \u9472 \
+      hist.forEach(r => \{\
+        if (String(r[3] || '') !== 'global') return;\
+        const date  = fmtDate(r[0]);\
+        const track = String(r[1]);\
+        const gRank = parseInt(r[2]) || 9999;\
+        const oRank = opmRankByDateTrack[date + ':' + track] || null;\
+\
+        // Global stats \'97 only count if within top 100\
+        if (gRank <= 100) \{\
+          if (!globalStats[track]) globalStats[track] = \{ yesterdayRank: null, peakRank: 9999, daysOnChart: 0, daysAtOne: 0 \};\
+          globalStats[track].daysOnChart++;\
+          if (gRank < globalStats[track].peakRank) globalStats[track].peakRank = gRank;\
+          if (prevDate && date === prevDate) globalStats[track].yesterdayRank = gRank;\
+          if (gRank === 1) globalStats[track].daysAtOne++;\
+        \}\
+\
+        // OPM stats \'97 only count if within top 50 OPM rank\
+        if (oRank !== null && isOPMArtist(track) && oRank <= 50) \{\
+          if (!opmStats[track]) opmStats[track] = \{ yesterdayRank: null, peakRank: 9999, daysOnChart: 0, daysAtOne: 0 \};\
+          opmStats[track].daysOnChart++;\
+          if (oRank < opmStats[track].peakRank) opmStats[track].peakRank = oRank;\
+          if (prevDate && date === prevDate) opmStats[track].yesterdayRank = oRank;\
+          if (oRank === 1) opmStats[track].daysAtOne++;\
+        \}\
+      \});\
+    \}\
+\
+    const enriched = data.map(row => \{\
+      const track = String(row[1]);\
+      const opm   = opmStats[track]    || \{ yesterdayRank: null, peakRank: null, daysOnChart: 0, daysAtOne: 0 \};\
+      const glob  = globalStats[track] || \{ yesterdayRank: null, peakRank: null, daysOnChart: 0, daysAtOne: 0 \};\
+      return [\
+        ...row,\
+        (opm.yesterdayRank  !== null && opm.yesterdayRank  !== undefined) ? opm.yesterdayRank  : '',  // 12\
+        (opm.peakRank  && opm.peakRank  < 9999) ? opm.peakRank  : '', // 13\
+        opm.daysOnChart  || 1,                                         // 14\
+        (glob.yesterdayRank !== null && glob.yesterdayRank !== undefined) ? glob.yesterdayRank : '',   // 15\
+        (glob.peakRank && glob.peakRank < 9999) ? glob.peakRank : '',  // 16\
+        glob.daysOnChart || 1,                                         // 17\
+        opm.daysAtOne  || 0,                                           // 18\
+        glob.daysAtOne || 0,                                           // 19\
+        opmHistoryBeforeToday.has(track)    ? 1 : 0,                  // 20\
+        globalHistoryBeforeToday.has(track) ? 1 : 0                   // 21\
+      ];\
+    \});\
+\
+    // \uc0\u9472 \u9472  Bundle 30-day history \'97 enforce rank limits \u9472 \u9472 \
+    const historyBundle = \{\};\
+    const allChartDates = [];\
+\
+    if (histSheet && histSheet.getLastRow() > 1) \{\
+      const cutoff    = new Date(); cutoff.setDate(cutoff.getDate() - 30);\
+      const cutoffStr = Utilities.formatDate(cutoff, tz, 'yyyy-MM-dd');\
+\
+      const byDate2 = \{\};\
+      histSheet.getDataRange().getValues().slice(1).forEach(r => \{\
+        if (String(r[3] || '') !== 'global') return;\
+        const d = fmtDate(r[0]);\
+        if (d < cutoffStr) return;\
+        if (!byDate2[d]) byDate2[d] = [];\
+        byDate2[d].push(\{ track: String(r[1]), rank: parseInt(r[2]) || 9999 \});\
+      \});\
+\
+      Object.keys(byDate2).sort().forEach(d => allChartDates.push(d));\
+\
+      Object.keys(byDate2).forEach(function(d) \{\
+        const rows = byDate2[d].sort((a, b) => a.rank - b.rank);\
+\
+        // Global bundle \'97 only rank <= 100\
+        rows.forEach(function(row) \{\
+          if (row.rank > 100) return;\
+          const key = row.track + ':global';\
+          if (!historyBundle[key]) historyBundle[key] = [];\
+          historyBundle[key].push([d, row.rank]);\
+        \});\
+\
+        // OPM bundle \'97 re-rank dynamically, only top 50\
+        const opmRows = rows.filter(row => isOPMArtist(row.track));\
+        opmRows.forEach(function(row, i) \{\
+          const opmRank = i + 1;\
+          if (opmRank > 50) return;\
+          const key = row.track + ':opm';\
+          if (!historyBundle[key]) historyBundle[key] = [];\
+          historyBundle[key].push([d, opmRank]);\
+        \});\
+      \});\
+    \}\
+\
+    // \uc0\u9472 \u9472  Load persistent cover cache \u9472 \u9472 \
+    const coverCacheMap = \{\};\
+    const coverCacheSheet = ss.getSheetByName(COVER_CACHE_SHEET);\
+    if (coverCacheSheet && coverCacheSheet.getLastRow() > 1) \{\
+      coverCacheSheet.getDataRange().getValues().slice(1).forEach(r => \{\
+        if (r[0] && r[1]) coverCacheMap[String(r[0])] = String(r[1]);\
+      \});\
+    \}\
+\
+    // \uc0\u9472 \u9472  Load pending votes for real-time Fan Choice display \u9472 \u9472 \
+    // \uc0\u9472 \u9472  Load pending votes for real-time Fan Choice display (today only) \u9472 \u9472 \
+const pendingVotesMap = \{\};\
+const voteSheetRaw = ss.getSheetByName(VOTE_SHEET_NAME);\
+if (voteSheetRaw && voteSheetRaw.getLastRow() > 1) \{\
+  voteSheetRaw.getDataRange().getValues().slice(1).forEach(function(row) \{\
+    const pending  = parseInt(row[2]) || 0;\
+    const pendDate = row[3] ? fmtDate(row[3]) : '';\
+    if (pending > 0 && pendDate === today && row[0]) \{\
+      pendingVotesMap[String(row[0])] = pending;\
+    \}\
+  \});\
+\}\
+\
+    return \{\
+      status: 'success',\
+      data: enriched,\
+      opmArtists,\
+      lastUpdated: today,\
+      historyBundle,\
+      allChartDates,\
+      coverCacheMap,\
+      pendingVotes: pendingVotesMap\
+    \};\
+\
+  \} catch(e) \{\
+    return \{ status:'error', message: e.toString() \};\
+  \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  PARSE TRACK INTO CLEAN ARTIST + TITLE \u9472 \u9472 \u9472 \
+// Returns \{ artist, title, canonical \} for display\
+// e.g. "Skusta Clee - Since Day One (w/ Flow G)"\
+//   \uc0\u8594  \{ artist: "Skusta Clee, Flow G", title: "Since Day One", canonical: "Skusta Clee, Flow G - Since Day One" \}\
+function parseTrack(raw) \{\
+  const dash = raw.indexOf(' - ');\
+  let artist = dash !== -1 ? raw.substring(0, dash).trim() : '';\
+  let title  = dash !== -1 ? raw.substring(dash + 3).trim() : raw.trim();\
+\
+  // Extract all featured/with artists from the TITLE into a list\
+  const featPatterns = [\
+    /\\s*[\\(\\[]\\s*(?:feat\\.?|ft\\.?|featuring)\\s+([^\\)\\]]+)[\\)\\]]/gi,\
+    /\\s*[\\(\\[]\\s*w\\/\\s*([^\\)\\]]+)[\\)\\]]/gi,\
+    /\\s*[\\(\\[]\\s*with\\s+([^\\)\\]]+)[\\)\\]]/gi,\
+    /\\s*,?\\s*(?:feat\\.?|ft\\.?|featuring)\\s+([^(\\[]+?)(?=\\s*[\\(\\[]|$)/gi,\
+    /\\s+w\\/\\s+(.+?)(?=\\s*[\\(\\[]|$)/gi,\
+  ];\
+\
+  const extraArtists = [];\
+\
+  featPatterns.forEach(pattern => \{\
+    let m;\
+    while ((m = pattern.exec(title)) !== null) \{\
+      // Split on commas/&/and to handle multiple featured artists\
+      m[1].split(/\\s*[,&]\\s*|\\s+and\\s+/i)\
+        .map(a => a.replace(/\\bfeat\\.?|\\bft\\.?|\\bfeaturing\\b|\\bwith\\b|\\bw\\//gi, '').trim())\
+        .filter(a => a.length > 0)\
+        .forEach(a => extraArtists.push(a));\
+    \}\
+    title = title.replace(pattern, '').trim();\
+  \});\
+\
+  // Also strip featuring from the ARTIST field itself\
+  // e.g. "Ben&Ben feat. Juan Karlos" \uc0\u8594  artist: "Ben&Ben", featured: "Juan Karlos"\
+  const artistFeatPattern = /\\s*(?:feat\\.?|ft\\.?|featuring|w\\/|with)\\s+(.+)/i;\
+  const artistFeatMatch   = artist.match(artistFeatPattern);\
+  if (artistFeatMatch) \{\
+    artistFeatMatch[1]\
+      .split(/\\s*[,&]\\s*|\\s+and\\s+/i)\
+      .map(a => a.trim()).filter(a => a.length > 0)\
+      .forEach(a => extraArtists.push(a));\
+    artist = artist.replace(artistFeatPattern, '').trim();\
+  \}\
+\
+  // De-duplicate featured artists (case-insensitive) and merge into artist string\
+  const seen    = new Set([artist.toLowerCase()]);\
+  const allArtists = [artist];\
+  extraArtists.forEach(a => \{\
+    const key = a.toLowerCase();\
+    if (!seen.has(key)) \{ seen.add(key); allArtists.push(a); \}\
+  \});\
+\
+  // Clean up any leftover empty parens/brackets in title\
+  title = title\
+    .replace(/[\\(\\[]\\s*[\\)\\]]/g, '')\
+    .replace(/\\s\{2,\}/g, ' ')\
+    .trim();\
+\
+  const fullArtist  = allArtists.join(', ');\
+  const canonical   = fullArtist + ' - ' + title;\
+\
+  return \{ artist: fullArtist, title, canonical \};\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  TRACK NORMALIZATION (for dedup key) \u9472 \u9472 \u9472 \
+function normalizeTrack(raw) \{\
+  const \{ artist, title \} = parseTrack(raw);\
+\
+  function clean(str) \{\
+    return str.toLowerCase()\
+      .replace(/[''`]/g, '')\
+      .replace(/\\s*&\\s*/g, ' ')       // & \uc0\u8594  space  (same as comma \u8594  space below)\
+      .replace(/[^a-z0-9\\s]/g, ' ')  // comma, dots, etc. \uc0\u8594  space\
+      .replace(/\\s+/g, ' ')\
+      .trim();\
+  \}\
+\
+  return clean(artist) + ' - ' + clean(title);\
+\}\
+\
+function testHistory() \{\
+  var result = getTrackHistory('Ben&Ben - Lifetime', 'opm');\
+  Logger.log(JSON.stringify(result));\
+\}\
+\
+function cleanOpmHistory() \{\
+  const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  const sheet = ss.getSheetByName(HISTORY_SHEET_NAME);\
+  const data  = sheet.getDataRange().getValues();\
+  const toDelete = [];\
+  for (let i = data.length - 1; i >= 1; i--) \{\
+    if (String(data[i][3] || '') === 'opm') toDelete.push(i + 1);\
+  \}\
+  toDelete.forEach(row => sheet.deleteRow(row));\
+\}\
+\
+function getAllHistoricalTracks(ss, today) \{\
+  const sheet = ss.getSheetByName(HISTORY_SHEET_NAME);\
+  if (!sheet || sheet.getLastRow() <= 1) return new Set();\
+\
+  const opmArtistsList = getOPMArtistsArray();\
+  function isOPMTrack(track) \{\
+    const l = track.toLowerCase();\
+    return opmArtistsList.some(a => l.includes(a.toLowerCase()));\
+  \}\
+\
+  // Group by date to compute OPM ranks dynamically\
+  const byDate = \{\};\
+  sheet.getDataRange().getValues().slice(1).forEach(r => \{\
+    if (String(r[3] || '') !== 'global') return;\
+    if (fmtDate(r[0]) >= today) return; // strictly before today only\
+    const d = fmtDate(r[0]);\
+    if (!byDate[d]) byDate[d] = [];\
+    byDate[d].push(\{ track: String(r[1]), rank: parseInt(r[2]) || 9999 \});\
+  \});\
+\
+  const tracks = new Set();\
+\
+  Object.keys(byDate).forEach(function(d) \{\
+    const rows = byDate[d].sort((a, b) => a.rank - b.rank);\
+\
+    // Global top 100\
+    rows.forEach(function(row) \{\
+      if (row.rank <= 100) tracks.add(row.track);\
+    \});\
+\
+    // OPM top 50 \'97 re-rank dynamically per day\
+    const opmRows = rows.filter(row => isOPMTrack(row.track));\
+    opmRows.forEach(function(row, i) \{\
+      if (i + 1 <= 50) tracks.add(row.track);\
+    \});\
+  \});\
+\
+  return tracks;\
+\}\
+\
+function clearAllCoverCache() \{\
+  const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  const sheet = ss.getSheetByName(CHART_SHEET_NAME);\
+  const last  = sheet.getLastRow();\
+  if (last > 1) sheet.getRange(2, 12, last - 1, 1).clearContent();\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  10-MINUTE ACCUMULATOR (set a time-driven trigger to run every 10 min) \u9472 \u9472 \u9472 \
+//  10-MINUTE ACCUMULATOR (set a time-driven trigger to run every 10 min) \
+function accumulateChartData() \{\
+  setupSheets();\
+  const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  const tz    = Session.getScriptTimeZone();\
+  const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');\
+\
+  const props   = PropertiesService.getScriptProperties();\
+  const accDate = props.getProperty('ACCUMULATOR_DATE') || '';\
+\
+  // REMOVED the block that prematurely wipes the accumulator at midnight.\
+  // It will now safely continue accumulating data until finalizeAndResetDaily \
+  // runs at 9 AM and clears it out properly.\
+\
+  if (!accDate) props.setProperty('ACCUMULATOR_DATE', today);\
+\
+  //  Fetch all platforms \
+  const rawByPlatform = \{\};\
+  for (const [platform, url] of Object.entries(PLATFORM_URLS)) \{\
+    Logger.log('Fetching ' + platform + '...');\
+    rawByPlatform[platform] = fetchKworbData(url);\
+  \}\
+\
+  //  Build anchor set \
+  const anchorPlatforms = ['Spotify', 'AppleMusic', 'iTunes', 'Deezer'];\
+  const anchorNormKeys  = new Set();\
+  const canonicalMap    = \{\};\
+  \
+  anchorPlatforms.forEach(platform => \{\
+    rawByPlatform[platform].forEach(item => \{\
+      const normKey = normalizeTrack(item.track);\
+      anchorNormKeys.add(normKey);\
+      if (!canonicalMap[normKey]) canonicalMap[normKey] = parseTrack(item.track).canonical;\
+    \});\
+  \});\
+\
+  //  Score this fetch \
+  const fetchScores = \{\};\
+  for (const [platform, items] of Object.entries(rawByPlatform)) \{\
+    items.forEach(item => \{\
+      const normKey = normalizeTrack(item.track);\
+      if (!anchorPlatforms.includes(platform) && !anchorNormKeys.has(normKey)) return;\
+\
+      const points = Math.max(101 - item.rank, 1);\
+      if (!canonicalMap[normKey]) canonicalMap[normKey] = parseTrack(item.track).canonical;\
+\
+      if (!fetchScores[normKey]) \{\
+        fetchScores[normKey] = \{\
+          track: canonicalMap[normKey],\
+          Spotify: 0, YouTube: 0, Deezer: 0,\
+          iTunes: 0, AppleMusic: 0, Shazam: 0,\
+          isAnchor: false\
+        \};\
+      \}\
+      if (anchorPlatforms.includes(platform)) fetchScores[normKey].isAnchor = true;\
+      if (points > fetchScores[normKey][platform]) fetchScores[normKey][platform] = points;\
+    \});\
+  \}\
+\
+  //  Keep only anchor-confirmed tracks \
+  const anchoredScores = \{\};\
+  for (const [k, v] of Object.entries(fetchScores)) \{\
+    if (v.isAnchor) anchoredScores[k] = v;\
+  \}\
+\
+  //  Add to accumulator (preserves all previously accumulated tracks) \
+  _addToAccumulator(ss, anchoredScores);\
+  PropertiesService.getScriptProperties().setProperty('LAST_FINALIZE_TS', String(Date.now()));\
+  Logger.log('accumulateChartData complete \'97 ' + Object.keys(anchoredScores).length + ' tracks in this fetch. All prior tracks preserved.');\
+\}\
+\
+\
+// \uc0\u9472 \u9472 \u9472  INTERNAL: add one fetch's points to the accumulator sheet \u9472 \u9472 \u9472 \
+function _addToAccumulator(ss, fetchScores) \{\
+  const sheet = ss.getSheetByName(ACCUMULATOR_SHEET);\
+  if (!sheet) return;\
+\
+  const tz  = Session.getScriptTimeZone();\
+  const now = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm');\
+\
+  // Read current accumulator into a keyed map (ALL rows, including ones not in this fetch)\
+  const existing = \{\};\
+  if (sheet.getLastRow() > 1) \{\
+    sheet.getDataRange().getValues().slice(1).forEach((row, i) => \{\
+      if (!row[0]) return;\
+      existing[String(row[0])] = \{\
+        rowNum:       i + 2,\
+        Spotify:      Number(row[1]) || 0,\
+        YouTube:      Number(row[2]) || 0,\
+        Deezer:       Number(row[3]) || 0,\
+        iTunes:       Number(row[4]) || 0,\
+        AppleMusic:   Number(row[5]) || 0,\
+        Shazam:       Number(row[6]) || 0,\
+        platformTotal: Number(row[7]) || 0,\
+        fetchCount:   Number(row[8]) || 0\
+      \};\
+    \});\
+  \}\
+\
+  const toUpdate = [];\
+  const toAppend = [];\
+\
+  // \uc0\u9472 \u9472  Tracks IN this fetch: ADD new points on top of accumulated totals \u9472 \u9472 \
+  for (const [, data] of Object.entries(fetchScores)) \{\
+    const t = data.track;\
+\
+    if (existing[t]) \{\
+      const ex = existing[t];\
+\
+      // ADD the new fetch's points to whatever was already accumulated today.\
+      // Each platform score is the raw rank-based points from this fetch (e.g. 80 = rank 21).\
+      // We accumulate by summing, so a song that scored 80 this fetch and 75 last fetch = 155.\
+      const ns = ex.Spotify    + (data.Spotify    || 0);\
+      const ny = ex.YouTube    + (data.YouTube    || 0);\
+      const nd = ex.Deezer     + (data.Deezer     || 0);\
+      const ni = ex.iTunes     + (data.iTunes     || 0);\
+      const na = ex.AppleMusic + (data.AppleMusic || 0);\
+      const nz = ex.Shazam     + (data.Shazam     || 0);\
+      const newTotal = ns + ny + nd + ni + na + nz;\
+\
+      toUpdate.push(\{\
+        row:    ex.rowNum,\
+        values: [t, ns, ny, nd, ni, na, nz, newTotal, ex.fetchCount + 1, now]\
+      \});\
+      existing[t]._processed = true;\
+\
+    \} else \{\
+      // Brand-new track \'97 first time we see it today\
+      const pt = (data.Spotify || 0) + (data.YouTube || 0) + (data.Deezer || 0) +\
+                 (data.iTunes  || 0) + (data.AppleMusic || 0) + (data.Shazam || 0);\
+      toAppend.push([\
+        t,\
+        data.Spotify    || 0,\
+        data.YouTube    || 0,\
+        data.Deezer     || 0,\
+        data.iTunes     || 0,\
+        data.AppleMusic || 0,\
+        data.Shazam     || 0,\
+        pt, 1, now\
+      ]);\
+    \}\
+  \}\
+\
+  // \uc0\u9472 \u9472  Tracks NOT in this fetch: preserve their rows exactly as-is.\
+  //    Their accumulated total stays intact until the 9am daily reset. \uc0\u9472 \u9472 \
+\
+  // Write updates\
+  toUpdate.forEach(u => sheet.getRange(u.row, 1, 1, 10).setValues([u.values]));\
+\
+  // Append brand-new tracks\
+  if (toAppend.length > 0) \{\
+    sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, 10).setValues(toAppend);\
+  \}\
+\
+  Logger.log('_addToAccumulator: updated ' + toUpdate.length +\
+             ', appended ' + toAppend.length +\
+             ', preserved ' + (Object.keys(existing).length - toUpdate.length) + ' untouched rows.');\
+\}\
+\
+\
+// \uc0\u9472 \u9472 \u9472  INTERNAL: write the current accumulator totals to Combined Chart for live display \u9472 \u9472 \u9472 \
+function _rebuildChartFromAccumulator(ss, today) \{\
+  const accSheet = ss.getSheetByName(ACCUMULATOR_SHEET);\
+  if (!accSheet || accSheet.getLastRow() <= 1) return;\
+\
+  const tz = Session.getScriptTimeZone();\
+  if (!today) today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');\
+\
+  // Build compiled data from accumulator\
+  const compiledData = \{\};\
+  accSheet.getDataRange().getValues().slice(1).forEach(row => \{\
+    if (!row[0]) return;\
+    const track = String(row[0]);\
+    compiledData[track] = \{\
+      track,\
+      total:      Number(row[7]) || 0,\
+      Spotify:    Number(row[1]) || 0,\
+      YouTube:    Number(row[2]) || 0,\
+      Deezer:     Number(row[3]) || 0,\
+      iTunes:     Number(row[4]) || 0,\
+      AppleMusic: Number(row[5]) || 0,\
+      Shazam:     Number(row[6]) || 0,\
+      votes:      0\
+    \};\
+  \});\
+\
+  // Overlay confirmed votes\
+  const voteSheet = ss.getSheetByName(VOTE_SHEET_NAME);\
+  if (voteSheet && voteSheet.getLastRow() > 1) \{\
+    voteSheet.getDataRange().getValues().slice(1).forEach(row => \{\
+      const confirmed = parseInt(row[1]) || 0;\
+      if (confirmed <= 0) return;\
+      const normKey = normalizeTrack(String(row[0]));\
+      for (const val of Object.values(compiledData)) \{\
+        if (normalizeTrack(val.track) === normKey) \{\
+          val.votes  = confirmed;\
+          val.total += confirmed * VOTE_POINTS;\
+          break;\
+        \}\
+      \}\
+    \});\
+  \}\
+\
+  const sortedArray = Object.values(compiledData).sort((a, b) => b.total - a.total);\
+\
+  // Movement arrows vs yesterday's saved history\
+  const prevGlobalRanks = getPreviousDayRanks(ss, today, 'global');\
+\
+  const coverCache = buildCoverCache(ss);\
+  const chartSheet = ss.getSheetByName(CHART_SHEET_NAME);\
+\
+  if (chartSheet.getLastRow() > 1) \{\
+    chartSheet.getRange(2, 1, chartSheet.getLastRow() - 1, 12).clearContent();\
+  \}\
+\
+  if (sortedArray.length > 0) \{\
+    const outputRows = sortedArray.map((row, i) => \{\
+      const globalRank = i + 1;\
+      const prevG      = prevGlobalRanks[row.track];\
+      let movG;\
+      if      (prevG !== undefined && globalRank < prevG) movG = 'UP';\
+      else if (prevG !== undefined && globalRank > prevG) movG = 'DOWN';\
+      else if (prevG !== undefined)                       movG = 'SAME';\
+      else                                                movG = 'NEW';\
+\
+      return [\
+        globalRank, row.track, row.total,\
+        row.Spotify, row.YouTube, row.Deezer, row.iTunes, row.AppleMusic, row.Shazam,\
+        row.votes, movG, coverCache[row.track] || ''\
+      ];\
+    \});\
+\
+    chartSheet.getRange(2, 1, outputRows.length, 12).setValues(outputRows);\
+  \}\
+\
+  // Only fetch missing covers during the live rebuild (lightweight \'97 skips already-cached tracks)\
+  fetchMissingCovers(ss, sortedArray, coverCache);\
+\}\
+\
+\
+// \uc0\u9472 \u9472 \u9472  9AM DAILY FINALIZE (set a time-driven trigger: day timer \u8594  9am) \u9472 \u9472 \u9472 \
+// Locks in the accumulated day's totals to Chart History, rewrites the final\
+// Combined Chart with proper movement/RE-ENTRY labels, then resets the accumulator.\
+\
+\
+\
+// \uc0\u9472 \u9472 \u9472  UTILITY: manually wipe the accumulator (run from editor if needed) \u9472 \u9472 \u9472 \
+function resetAccumulatorManual() \{\
+  const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  const sheet = ss.getSheetByName(ACCUMULATOR_SHEET);\
+  if (!sheet || sheet.getLastRow() <= 1) \{ Logger.log('Accumulator already empty.'); return; \}\
+  sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).clearContent();\
+  PropertiesService.getScriptProperties().deleteProperty('ACCUMULATOR_DATE');\
+  Logger.log('Accumulator cleared manually.');\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  AUTH URL FOR LOGIN SCREEN \u9472 \u9472 \u9472 \
+function getLoginUrl() \{\
+  return ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationUrl();\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  SEARCH DATA \u9472 \u9472 \u9472 \
+function getSearchData() \{\
+  try \{\
+    const ss        = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const histSheet = ss.getSheetByName(HISTORY_SHEET_NAME);\
+    if (!histSheet || histSheet.getLastRow() <= 1) return \{ status: 'empty', tracks: [] \};\
+\
+    const opmArtists = getOPMArtistsArray();\
+    function isOPMArtist(trackStr) \{\
+      const d           = trackStr.indexOf(' - ');\
+      const artistField = (d !== -1 ? trackStr.substring(0, d) : trackStr).toLowerCase().trim();\
+      return opmArtists.some(a => \{\
+        const escaped = a.toLowerCase().trim().replace(/[.*+?^$\{\}()|[\\]\\\\]/g, '\\\\$&');\
+        return new RegExp('(?:^|,\\\\s*)' + escaped + '(?:\\\\s*,|\\\\s*$)', 'i').test(artistField);\
+      \});\
+    \}\
+\
+    const histData = histSheet.getDataRange().getValues().slice(1)\
+      .filter(r => String(r[3] || '') === 'global');\
+\
+    if (!histData.length) return \{ status: 'empty', tracks: [] \};\
+\
+    // Group by date \uc0\u8594  compute OPM ranks per day\
+    const byDate = \{\};\
+    histData.forEach(r => \{\
+      const d = fmtDate(r[0]);\
+      if (!byDate[d]) byDate[d] = [];\
+      byDate[d].push(\{ track: String(r[1]), rank: parseInt(r[2]) || 9999 \});\
+    \});\
+\
+    const opmRankByDateTrack = \{\};\
+    Object.keys(byDate).forEach(d => \{\
+      byDate[d].sort((a, b) => a.rank - b.rank)\
+               .filter(row => isOPMArtist(row.track))\
+               .forEach((row, i) => \{ opmRankByDateTrack[d + ':' + row.track] = i + 1; \});\
+    \});\
+\
+    // Build per-track stats + full history\
+    const trackMap  = \{\};\
+    const trackHist = \{\};\
+\
+    histData.forEach(r => \{\
+      const date  = fmtDate(r[0]);\
+      const track = String(r[1]);\
+      const gRank = parseInt(r[2]) || 9999;\
+      const oRank = opmRankByDateTrack[date + ':' + track] || null;\
+      const isOpm = isOPMArtist(track);\
+      const inG   = gRank <= 100;\
+      const inO   = oRank !== null && isOpm && oRank <= 50;\
+\
+      if (!inG && !inO) return;\
+\
+      if (!trackMap[track]) \{\
+        trackMap[track]  = \{ track, isOpm, globalPeak: 9999, opmPeak: 9999, globalDays: 0, opmDays: 0 \};\
+        trackHist[track] = \{\};\
+      \}\
+      if (inG) \{\
+        trackMap[track].globalDays++;\
+        if (gRank < trackMap[track].globalPeak) trackMap[track].globalPeak = gRank;\
+      \}\
+      if (inO) \{\
+        trackMap[track].opmDays++;\
+        if (oRank < trackMap[track].opmPeak) trackMap[track].opmPeak = oRank;\
+      \}\
+      if (!trackHist[track][date]) trackHist[track][date] = \{ globalRank: null, opmRank: null \};\
+      if (inG) trackHist[track][date].globalRank = gRank;\
+      if (inO) trackHist[track][date].opmRank    = oRank;\
+    \});\
+\
+    // Build cover cache (Cover Cache sheet + Combined Chart)\
+    const coverMap   = \{\};\
+    const coverSheet = ss.getSheetByName(COVER_CACHE_SHEET);\
+    if (coverSheet && coverSheet.getLastRow() > 1) \{\
+      coverSheet.getDataRange().getValues().slice(1).forEach(r => \{\
+        if (r[0] && r[1]) coverMap[String(r[0])] = String(r[1]);\
+      \});\
+    \}\
+    const chartSheet = ss.getSheetByName(CHART_SHEET_NAME);\
+    if (chartSheet && chartSheet.getLastRow() > 1) \{\
+      chartSheet.getRange(2, 1, chartSheet.getLastRow() - 1, 12).getValues().forEach(row => \{\
+        if (row[1] && row[11]) coverMap[String(row[1])] = String(row[11]);\
+      \});\
+    \}\
+\
+    const tracks = Object.values(trackMap).map(t => (\{\
+      track:      t.track,\
+      isOpm:      t.isOpm,\
+      globalPeak: t.globalPeak < 9999 ? t.globalPeak : null,\
+      opmPeak:    t.opmPeak    < 9999 ? t.opmPeak    : null,\
+      globalDays: t.globalDays,\
+      opmDays:    t.opmDays,\
+      cover:      coverMap[t.track] || '',\
+      history:    Object.keys(trackHist[t.track]).sort().map(date => (\{\
+        date,\
+        globalRank: trackHist[t.track][date].globalRank,\
+        opmRank:    trackHist[t.track][date].opmRank\
+      \}))\
+    \}));\
+\
+    tracks.sort((a, b) => (b.globalDays + b.opmDays) - (a.globalDays + a.opmDays));\
+    Logger.log('getSearchData: returning ' + tracks.length + ' tracks');\
+    return \{ status: 'success', tracks \};\
+\
+  \} catch(e) \{\
+    Logger.log('getSearchData error: ' + e);\
+    return \{ status: 'error', message: e.toString() \};\
+  \}\
+\}\
+\
+function getFanChoiceUpdate() \{\
+  try \{\
+    const ss      = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const tz      = Session.getScriptTimeZone();\
+    const today   = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');\
+    const finalizeTs = PropertiesService.getScriptProperties().getProperty('LAST_FINALIZE_TS') || '';\
+\
+    const pendingVotesMap = \{\};\
+    const voteSheet = ss.getSheetByName(VOTE_SHEET_NAME);\
+    if (voteSheet && voteSheet.getLastRow() > 1) \{\
+      voteSheet.getDataRange().getValues().slice(1).forEach(function(row) \{\
+        const pending  = parseInt(row[2]) || 0;\
+        const pendDate = row[3] ? fmtDate(row[3]) : '';\
+        if (pending > 0 && pendDate === today && row[0]) \{\
+          pendingVotesMap[String(row[0])] = pending;\
+        \}\
+      \});\
+    \}\
+    return \{ finalizeTs, pendingVotes: pendingVotesMap \};\
+  \} catch(e) \{ return \{ finalizeTs: '', pendingVotes: \{\} \}; \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  TV SYSTEM \u9472 \u9472 \u9472 \
+const TV_PLAYLIST_SHEET = 'TV Playlist';\
+const TV_STATE_SHEET    = 'TV State';\
+\
+function setupTVSheets() \{\
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);\
+\
+  if (!ss.getSheetByName(TV_PLAYLIST_SHEET)) \{\
+    const s = ss.insertSheet(TV_PLAYLIST_SHEET);\
+    s.appendRow(['#', 'Title', 'Video URL', 'Duration (seconds)']);\
+    s.getRange('A1:D1').setFontWeight('bold').setBackground('#fef3c7').setFontColor('#92400e');\
+    s.setFrozenRows(1);\
+  \} else \{\
+    const s = ss.getSheetByName(TV_PLAYLIST_SHEET);\
+    if (s.getLastRow() > 1) \{\
+      for (let r = 2; r <= s.getLastRow(); r++) \{\
+        const url = s.getRange(r, 3).getValue();\
+        s.getRange(r, 1).setValue(url ? r - 1 : '');\
+      \}\
+    \}\
+  \}\
+\
+  if (!ss.getSheetByName(TV_STATE_SHEET)) \{\
+    const s = ss.insertSheet(TV_STATE_SHEET);\
+    s.appendRow(['Day', 'Shuffle Order (JSON)', 'Start Timestamp (ms)',\
+                 'Current Shuffle Index', 'Elapsed Seconds', 'Last Tick Timestamp']);\
+    s.getRange('A1:F1').setFontWeight('bold').setBackground('#fef3c7').setFontColor('#92400e');\
+    s.setFrozenRows(1);\
+  \}\
+\}\
+\
+function extractVideoInfo(url) \{\
+  url = String(url || '').trim();\
+  const ytMatch = url.match(/(?:youtube\\.com\\/watch\\?v=|youtu\\.be\\/|youtube\\.com\\/embed\\/)([a-zA-Z0-9_-]\{11\})/);\
+  if (ytMatch) return \{ type: 'youtube', id: ytMatch[1] \};\
+  const drMatch = url.match(/\\/file\\/d\\/([a-zA-Z0-9_-]\{10,\})/);\
+  if (drMatch) return \{ type: 'drive', id: drMatch[1] \};\
+  if (url.startsWith('http')) return \{ type: 'direct', id: url \};\
+  return null;\
+\}\
+\
+// FETCH TV PLAYLIST (hyperlink-safe)\
+function getTVPlaylist() \{\
+  try \{\
+    const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const sheet = ss.getSheetByName(TV_PLAYLIST_SHEET);\
+    if (!sheet || sheet.getLastRow() <= 1) return [];\
+\
+    const dataRange = sheet.getRange(2, 1, sheet.getLastRow() - 1, 4);\
+    const rows      = dataRange.getValues();\
+    const richTexts = dataRange.getRichTextValues();\
+    \
+    return rows\
+      .map((r, idx) => \{\
+        const url  = getCellUrl(richTexts[idx][2], r[2]);\
+        if (!url) return null;\
+        \
+        const info = extractVideoInfo(url);\
+        if (!info) return null;\
+\
+        const videoTitle      = String(r[1] || '').trim();\
+        const videoTitleLower = videoTitle.toLowerCase();\
+\
+        let matchedGlobalRank = null;\
+        let matchedOpmRank    = null;\
+\
+        if (typeof chartTitleMap !== 'undefined') \{\
+          Object.keys(chartTitleMap).forEach(chartSongTitle => \{\
+            if (chartSongTitle === videoTitleLower) \{\
+              matchedGlobalRank = chartTitleMap[chartSongTitle].globalRank;\
+              matchedOpmRank    = chartTitleMap[chartSongTitle].opmRank || null;\
+            \}\
+          \});\
+        \}\
+\
+        return \{\
+          num:        idx + 1,\
+          title:      videoTitle || ('Video ' + (idx + 1)),\
+          type:       info.type,\
+          id:         info.id,\
+          duration:   parseInt(r[3]) || 300,\
+          globalRank: matchedGlobalRank,\
+          opmRank:    matchedOpmRank\
+        \};\
+      \})\
+      .filter(Boolean);\
+\
+  \} catch(e) \{ \
+    Logger.log('getTVPlaylist error: ' + e); \
+    return [];\
+  \}\
+\}\
+\
+function applyDailyTVScheduleNow() \{\
+  applyDailyTVSchedule();\
+  Logger.log('Done \'97 check TV Playlist sheet for today\\'s videos.');\
+\}\
+\
+function _getVideoByNum(playlist, num) \{\
+  return playlist.find(v => v.num === num) || null;\
+\}\
+\
+function getTVState() \{\
+  try \{\
+    setupTVSheets();\
+    const ss         = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const tz         = Session.getScriptTimeZone();\
+    const today      = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');\
+    const dayOfWeek  = Utilities.formatDate(new Date(), tz, 'EEEE');\
+    const stateSheet = ss.getSheetByName(TV_STATE_SHEET);\
+    const nowMs      = Date.now();\
+\
+    let state = _readTVState(stateSheet, today);\
+    if (!state) \{\
+      applyTodayActiveCategory_(ss);\
+      state = _readTVState(stateSheet, today);\
+      if (!state) return \{ status: 'empty' \};\
+    \}\
+\
+    const playlist = getTVPlaylist();\
+    if (!playlist.length) return \{ status: 'empty' \};\
+    const validNums = new Set(playlist.map(v => v.num));\
+    if (!state.shuffleOrder.every(n => validNums.has(n)) || state.shuffleOrder.length !== playlist.length) \{\
+      state.shuffleOrder      = _buildShuffleOrder(playlist);\
+      state.currentShuffleIdx = 0;\
+      state.elapsedSecs       = 0;\
+      state.lastTickTs        = nowMs;\
+    \}\
+\
+    if (state.lastTickTs > 0) \{\
+      const gapSecs = Math.floor((nowMs - state.lastTickTs) / 1000);\
+      if (gapSecs > 0) \{\
+        let remaining = gapSecs;\
+        while (remaining > 0) \{\
+          const num      = state.shuffleOrder[state.currentShuffleIdx % state.shuffleOrder.length];\
+          const video    = _getVideoByNum(playlist, num);\
+          const duration = video ? video.duration : 300;\
+          const timeLeft = duration - state.elapsedSecs;\
+\
+          if (remaining < timeLeft) \{\
+            state.elapsedSecs += remaining;\
+            remaining = 0;\
+          \} else \{\
+            remaining -= timeLeft;\
+            const nextIdx = state.currentShuffleIdx + 1;\
+            if (nextIdx >= state.shuffleOrder.length) \{\
+              state._cycleComplete = true;\
+              remaining = 0;\
+            \} else \{\
+              state.currentShuffleIdx = nextIdx;\
+              state.elapsedSecs       = 0;\
+            \}\
+          \}\
+        \}\
+      \}\
+    \}\
+\
+    if (state._cycleComplete) \{\
+      const lock = LockService.getScriptLock();\
+      if (lock.tryLock(5000)) \{\
+        try \{\
+          advanceToNextTVCategory();\
+        \} finally \{\
+          lock.releaseLock();\
+        \}\
+      \}\
+      return getTVState();\
+    \}\
+\
+    state.lastTickTs = nowMs;\
+    _writeTVState(stateSheet, today, state);\
+\
+    const currentNum     = state.shuffleOrder[state.currentShuffleIdx % state.shuffleOrder.length];\
+    const video          = _getVideoByNum(playlist, currentNum);\
+    const nextShuffleIdx = state.currentShuffleIdx + 1;\
+    const isLastSong     = nextShuffleIdx >= state.shuffleOrder.length;\
+\
+    let nextType = '', nextId = '', nextTitle = '';\
+    \
+    // FETCH CORRECT ACTIVE CATEGORY\
+    const activeCat = PropertiesService.getScriptProperties().getProperty('TV_ACTIVE_CATEGORY_TODAY') || '';\
+\
+    if (isLastSong) \{\
+      const nextCatName = _getNextCategoryName(dayOfWeek, activeCat);\
+      nextTitle = nextCatName ? 'Up Next: ' + nextCatName : '';\
+    \} else \{\
+      const nextNum   = state.shuffleOrder[nextShuffleIdx];\
+      const nextVideo = _getVideoByNum(playlist, nextNum);\
+      if (nextVideo) \{ nextType = nextVideo.type; nextId = nextVideo.id; nextTitle = nextVideo.title; \}\
+    \}\
+\
+    return \{\
+      status:         'ok',\
+      type:           video ? video.type      : '',\
+      id:             video ? video.id        : '',\
+      title:          video ? video.title     : '',\
+      globalRank:     video ? video.globalRank : null,\
+      opmRank:        video ? video.opmRank    : null,\
+      nextType, nextId, nextTitle, isLastSong,\
+      playlistNum:    currentNum,\
+      seekSeconds:    state.elapsedSecs,\
+      nextIn:         video ? Math.max(0, video.duration - state.elapsedSecs) : 300,\
+      totalVideos:    playlist.length,\
+      shuffleOrder:   state.shuffleOrder,\
+      shufflePos:     state.currentShuffleIdx + 1,\
+      activeCategory: activeCat\
+    \};\
+  \} catch(e) \{\
+    return \{ status: 'error', message: e.toString() \};\
+  \}\
+\}\
+\
+// Run this ONCE manually from Apps Script editor to set up the midnight trigger\
+function setupMidnightTrigger() \{\
+  // Delete any existing midnight triggers first to avoid duplicates\
+  ScriptApp.getProjectTriggers().forEach(trigger => \{\
+    if (trigger.getHandlerFunction() === 'midnightTVQueueReset') \{\
+      ScriptApp.deleteTrigger(trigger);\
+    \}\
+  \});\
+\
+  ScriptApp.newTrigger('midnightTVQueueReset')\
+    .timeBased()\
+    .atHour(0)\
+    .everyDays(1)\
+    .inTimezone(Session.getScriptTimeZone())\
+    .create();\
+\
+  Logger.log('Midnight trigger created successfully.');\
+\}\
+\
+// This is what runs at midnight \'97 no manual click needed\
+function midnightTVQueueReset() \{\
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);\
+\
+  // Reset shuffle seed so each day gets a fresh random order\
+  PropertiesService.getScriptProperties().deleteProperty('TV_SHUFFLE_SEED');\
+  PropertiesService.getScriptProperties().deleteProperty('TV_ACTIVE_CATEGORY_TODAY');\
+\
+  // Apply today's (new day's) first category automatically\
+  applyTodayActiveCategory_(ss);\
+\
+  Logger.log('Midnight TV Queue Reset Complete \'97 TV will auto-play from first category.');\
+\}\
+\
+function _readTVState(stateSheet, today) \{\
+  if (!stateSheet || stateSheet.getLastRow() <= 1) return null;\
+  const row = stateSheet.getRange(2, 1, 1, 6).getValues()[0];\
+  if (fmtDate(row[0]) !== today || !row[1]) return null;\
+  try \{\
+    return \{\
+      shuffleOrder:      JSON.parse(String(row[1])),\
+      startTs:           Number(row[2]) || 0,\
+      currentShuffleIdx: Number(row[3]) || 0,\
+      elapsedSecs:       Number(row[4]) || 0,\
+      lastTickTs:        Number(row[5]) || 0\
+    \};\
+  \} catch(e) \{ return null; \}\
+\}\
+\
+function _writeTVState(stateSheet, today, state) \{\
+  const row = [\
+    today,\
+    JSON.stringify(state.shuffleOrder),\
+    state.startTs,\
+    state.currentShuffleIdx,\
+    state.elapsedSecs,\
+    state.lastTickTs\
+  ];\
+  if (stateSheet.getLastRow() > 1) \{\
+    stateSheet.getRange(2, 1, 1, 6).setValues([row]);\
+  \} else \{\
+    stateSheet.appendRow(row);\
+  \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  getTVState: called once on page load to sync client \u9472 \u9472 \u9472 \
+// getTVState: called once on page load to sync client \
+\
+\
+// tvTick: called by client when countdown reaches 0 \
+function tvTick() \{\
+  try \{\
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const tz = Session.getScriptTimeZone();\
+    const today     = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');\
+    const dayOfWeek = Utilities.formatDate(new Date(), tz, 'EEEE');\
+    const stateSheet = ss.getSheetByName(TV_STATE_SHEET);\
+\
+    let state = _readTVState(stateSheet, today);\
+    if (!state) return getTVState();\
+    const playlist = getTVPlaylist();\
+    const nowMs    = Date.now();\
+\
+    const sinceMs = state.lastTickTs > 0 ? nowMs - state.lastTickTs : 1000;\
+    let remaining = Math.max(1, Math.floor(sinceMs / 1000));\
+    while (remaining > 0) \{\
+      const num      = state.shuffleOrder[state.currentShuffleIdx % state.shuffleOrder.length];\
+      const video    = _getVideoByNum(playlist, num);\
+      const duration = video ? video.duration : 300;\
+      const timeLeft = duration - state.elapsedSecs;\
+\
+      if (remaining < timeLeft) \{\
+        state.elapsedSecs += remaining;\
+        remaining = 0;\
+      \} else \{\
+        remaining -= timeLeft;\
+        const nextIdx = state.currentShuffleIdx + 1;\
+        if (nextIdx >= state.shuffleOrder.length) \{\
+          // Cycle complete \'97 advance to next category\
+          state._cycleComplete = true;\
+          remaining = 0;\
+        \} else \{\
+          state.currentShuffleIdx = nextIdx;\
+          state.elapsedSecs = 0;\
+        \}\
+      \}\
+    \}\
+\
+    if (state._cycleComplete) \{\
+      const lock = LockService.getScriptLock();\
+      if (lock.tryLock(5000)) \{\
+        try \{\
+          advanceToNextTVCategory();\
+        \} finally \{\
+          lock.releaseLock();\
+        \}\
+      \}\
+      return getTVState();\
+    \}\
+\
+    state.lastTickTs = nowMs;\
+    _writeTVState(stateSheet, today, state);\
+\
+    const currentNum = state.shuffleOrder[state.currentShuffleIdx % state.shuffleOrder.length];\
+    const video      = _getVideoByNum(playlist, currentNum);\
+    const nextShuffleIdx = state.currentShuffleIdx + 1;\
+    \
+    let nextType  = '';\
+    let nextId    = '';\
+    let nextTitle = '';\
+    let isLastSong = false;\
+\
+    // FETCH CORRECT ACTIVE CATEGORY\
+    const activeCat = PropertiesService.getScriptProperties().getProperty('TV_ACTIVE_CATEGORY_TODAY') || '';\
+\
+    if (nextShuffleIdx >= state.shuffleOrder.length) \{\
+      // This is the last song \'97 show next category\
+      isLastSong = true;\
+      const nextCatName = _getNextCategoryName(dayOfWeek, activeCat);\
+      nextTitle = nextCatName ? 'Up Next: ' + nextCatName : '';\
+    \} else \{\
+      const nextNum   = state.shuffleOrder[nextShuffleIdx];\
+      const nextVideo = _getVideoByNum(playlist, nextNum);\
+      if (nextVideo) \{\
+        nextType  = nextVideo.type;\
+        nextId    = nextVideo.id;\
+        nextTitle = nextVideo.title;\
+      \}\
+    \}\
+\
+    return \{\
+      status:         'ok',\
+      type:           video ? video.type     : '',\
+      id:             video ? video.id       : '',\
+      title:          video ? video.title    : '',\
+      globalRank:     video ? video.globalRank : null,\
+      opmRank:        video ? video.opmRank    : null,\
+      nextType,\
+      nextId,\
+      nextTitle,\
+      isLastSong,\
+      playlistNum:    currentNum,\
+      seekSeconds:    state.elapsedSecs,\
+      nextIn:         video ? (video.duration - state.elapsedSecs) : 300,\
+      totalVideos:    playlist.length,\
+      shuffleOrder:   state.shuffleOrder,\
+      shufflePos:     state.currentShuffleIdx + 1,\
+      activeCategory: activeCat\
+    \};\
+  \} catch(e) \{\
+    return \{ status: 'error', message: e.toString() \};\
+  \}\
+\}\
+\
+\
+function _getNextCategoryName(dayOfWeek, currentCategory) \{\
+  try \{\
+    const ss          = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const activeSheet = ss.getSheetByName(TV_ACTIVE_SHEET);\
+    if (!activeSheet || activeSheet.getLastRow() <= 1) return '';\
+\
+    let storedValue = '';\
+    activeSheet.getDataRange().getValues().slice(1).forEach(row => \{\
+      if (String(row[0]).toLowerCase() === dayOfWeek.toLowerCase()) \{\
+        storedValue = String(row[1] || '').trim();\
+      \}\
+    \});\
+\
+    const queue = storedValue ? storedValue.split('|||').map(s => s.trim()).filter(Boolean) : [];\
+    if (!queue.length) return '';\
+\
+    const curIdx = queue.indexOf(currentCategory);\
+    // Loop: if last, next is first\
+    return (curIdx === -1 || curIdx >= queue.length - 1) ? queue[0] : queue[curIdx + 1];\
+  \} catch(e) \{\
+    return '';\
+  \}\
+\}\
+\
+\
+\
+// \uc0\u9472 \u9472 \u9472  tvServerTick: time-driven trigger every 1 minute \u9472 \u9472 \u9472 \
+\
+function reshuffleTVDaily() \{\
+  const ss         = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  const stateSheet = ss.getSheetByName(TV_STATE_SHEET);\
+  if (!stateSheet) \{ setupTVSheets(); return; \}\
+\
+  // Clear TV State so getTVState() builds a fresh shuffle\
+  if (stateSheet.getLastRow() > 1) \{\
+    stateSheet.getRange(2, 1, 1, 6).clearContent();\
+  \}\
+\
+  // Reset seed so the new day starts with a fresh random order\
+  PropertiesService.getScriptProperties().deleteProperty('TV_SHUFFLE_SEED');\
+\
+  getTVState();\
+  Logger.log('reshuffleTVDaily: TV reshuffled with fresh seed for new day.');\
+\}\
+\
+// Add this to the bottom of your code.gs\
+function advanceTVVideo() \{\
+  try \{\
+    setupTVSheets();\
+    const ss         = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const playlist   = getTVPlaylist();\
+    if (!playlist.length) return \{ status: 'empty' \};\
+\
+    const tz         = Session.getScriptTimeZone();\
+    const today      = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');\
+    const dayOfWeek  = Utilities.formatDate(new Date(), tz, 'EEEE');\
+    const stateSheet = ss.getSheetByName(TV_STATE_SHEET);\
+    const nowMs      = Date.now();\
+\
+    let state = _readTVState(stateSheet, today);\
+    if (!state) \{\
+      state = \{\
+        shuffleOrder:      _buildShuffleOrder(playlist),\
+        startTs:           nowMs,\
+        currentShuffleIdx: 0,\
+        elapsedSecs:       0,\
+        lastTickTs:        nowMs\
+      \};\
+    \} else \{\
+      const nextIdx = state.currentShuffleIdx + 1;\
+      if (nextIdx >= state.shuffleOrder.length) \{\
+        // Full cycle completed \'97 advance to next category\
+        const lock = LockService.getScriptLock();\
+        if (lock.tryLock(5000)) \{\
+          try \{\
+            advanceToNextTVCategory();\
+          \} finally \{\
+            lock.releaseLock();\
+          \}\
+        \}\
+        return getTVState();\
+      \} else \{\
+        state.currentShuffleIdx = nextIdx;\
+        state.elapsedSecs       = 0;\
+      \}\
+      state.lastTickTs = nowMs;\
+    \}\
+\
+    _writeTVState(stateSheet, today, state);\
+\
+    const currentNum = state.shuffleOrder[state.currentShuffleIdx % state.shuffleOrder.length];\
+    const video      = _getVideoByNum(playlist, currentNum);\
+    \
+    const nextShuffleIdx = state.currentShuffleIdx + 1;\
+    const isLastSong     = nextShuffleIdx >= state.shuffleOrder.length;\
+\
+    let nextType = '', nextId = '', nextTitle = '';\
+    \
+    const props     = PropertiesService.getScriptProperties();\
+    const activeCat = props.getProperty('TV_ACTIVE_CATEGORY_TODAY') || '';\
+\
+    if (isLastSong) \{\
+      const nextCatName = _getNextCategoryName(dayOfWeek, activeCat);\
+      nextTitle = nextCatName ? 'Up Next: ' + nextCatName : '';\
+    \} else \{\
+      const nextNum   = state.shuffleOrder[nextShuffleIdx];\
+      const nextVideo = _getVideoByNum(playlist, nextNum);\
+      if (nextVideo) \{\
+        nextType  = nextVideo.type;\
+        nextId    = nextVideo.id;\
+        nextTitle = nextVideo.title;\
+      \}\
+    \}\
+\
+    return \{\
+      status:         'ok',\
+      type:           video ? video.type     : '',\
+      id:             video ? video.id       : '',\
+      title:          video ? video.title    : '',\
+      globalRank:     video ? video.globalRank : null,\
+      opmRank:        video ? video.opmRank    : null,\
+      nextType:       nextType,\
+      nextId:         nextId,\
+      nextTitle:      nextTitle,\
+      isLastSong:     isLastSong,\
+      playlistNum:    currentNum,\
+      seekSeconds:    state.elapsedSecs,\
+      nextIn:         video ? (video.duration - state.elapsedSecs) : 300,\
+      totalVideos:    playlist.length,\
+      shuffleOrder:   state.shuffleOrder,\
+      shufflePos:     state.currentShuffleIdx + 1,\
+      activeCategory: activeCat\
+    \};\
+  \} catch(e) \{ return \{ status: 'error', message: e.toString() \}; \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  TV SCHEDULE CONSTANTS \u9472 \u9472 \u9472 \
+const TV_SCHEDULE_SHEET = 'TV Schedule';\
+\
+// \uc0\u9472 \u9472 \u9472  SETUP: TV SCHEDULE SHEET \u9472 \u9472 \u9472 \
+function setupTVScheduleSheet() \{\
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  if (ss.getSheetByName(TV_SCHEDULE_SHEET)) return;\
+\
+  const s = ss.insertSheet(TV_SCHEDULE_SHEET);\
+  s.appendRow(['Day', 'Title', 'Video URL', 'Duration (seconds)']);\
+  s.getRange('A1:D1')\
+    .setFontWeight('bold')\
+    .setBackground('#fef9c3')\
+    .setFontColor('#713f12');\
+  s.setFrozenRows(1);\
+\
+  const dayRule = SpreadsheetApp.newDataValidation()\
+    .requireValueInList([\
+      'Monday','Tuesday','Wednesday','Thursday',\
+      'Friday','Saturday','Sunday'\
+    ], true)\
+    .setAllowInvalid(false)\
+    .build();\
+  s.getRange('A2:A1000').setDataValidation(dayRule);\
+\
+  s.setColumnWidth(1, 100);\
+  s.setColumnWidth(2, 220);\
+  s.setColumnWidth(3, 340);\
+  s.setColumnWidth(4, 120);\
+\
+  Logger.log('TV Schedule sheet created.');\
+\}\
+\
+// HELPER: Extract real URL from a cell (Handles Formulas, Rich Text, and Plain Text)\
+function getCellUrl(richTextCell, fallbackText, formulaText) \{\
+  // 1. Check if it's a =HYPERLINK formula\
+  if (formulaText && formulaText.toUpperCase().includes('HYPERLINK')) \{\
+    // Extracts the URL part from =HYPERLINK("https://...", "Text")\
+    const match = formulaText.match(/=HYPERLINK\\(\\s*["']([^"']+)["']/i);\
+    if (match && match[1]) return match[1].trim();\
+  \}\
+\
+  if (!richTextCell) return String(fallbackText || '').trim();\
+  \
+  // 2. Check whole-cell Rich Text link\
+  try \{\
+    const linkUrl = richTextCell.getLinkUrl();\
+    if (linkUrl) return linkUrl.trim();\
+  \} catch(e) \{\}\
+\
+  // 3. Check partial Rich Text link (runs)\
+  try \{\
+    const runs = richTextCell.getRuns();\
+    for (const run of runs) \{\
+      const runUrl = run.getLinkUrl();\
+      if (runUrl) return runUrl.trim();\
+    \}\
+  \} catch(e) \{\}\
+\
+  // 4. Fallback to plain text value\
+  return String(fallbackText || '').trim();\
+\}\
+\
+// APPLY TODAY'S SCHEDULE\
+function applyDailyTVSchedule() \{\
+  const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  const tz    = Session.getScriptTimeZone();\
+  const today = Utilities.formatDate(new Date(), tz, 'EEEE');\
+  Logger.log('applyDailyTVSchedule: today = ' + today);\
+  \
+  setupTVScheduleSheet();\
+\
+  const schedSheet = ss.getSheetByName(TV_SCHEDULE_SHEET);\
+  if (!schedSheet || schedSheet.getLastRow() <= 1) \{\
+    Logger.log('TV Schedule sheet is empty \'97 nothing to apply.');\
+    return;\
+  \}\
+\
+  // Fetch Values, Rich Texts, AND Formulas\
+  const dataRange  = schedSheet.getRange(2, 1, schedSheet.getLastRow() - 1, 4);\
+  const values     = dataRange.getValues();\
+  const richTexts  = dataRange.getRichTextValues();\
+  const formulas   = dataRange.getFormulas(); \
+  \
+  const todayRows = [];\
+  values.forEach(function(row, i) \{\
+    const day = String(row[0] || '').trim();\
+    if (day.toLowerCase() !== today.toLowerCase()) return;\
+\
+    // Pass the formula text as the 3rd argument to our helper\
+    const url = getCellUrl(richTexts[i][2], row[2], formulas[i][2]);\
+    if (!url) return;\
+\
+    todayRows.push([\
+      row[0],        // Day\
+      row[1],        // Title\
+      url,           // Real URL guaranteed\
+      parseInt(row[3]) || 300 // Duration\
+    ]);\
+  \});\
+  \
+  if (!todayRows.length) \{\
+    Logger.log('No videos scheduled for ' + today + ' \'97 TV Playlist unchanged.');\
+    return;\
+  \}\
+\
+  let playlistSheet = ss.getSheetByName(TV_PLAYLIST_SHEET);\
+  if (!playlistSheet) \{\
+    playlistSheet = ss.insertSheet(TV_PLAYLIST_SHEET);\
+    playlistSheet.appendRow(['#', 'Title', 'Video URL', 'Duration (seconds)']);\
+    playlistSheet.getRange('A1:D1').setFontWeight('bold').setBackground('#fef3c7').setFontColor('#92400e');\
+    playlistSheet.setFrozenRows(1);\
+  \}\
+\
+  const lastRow = playlistSheet.getLastRow();\
+  if (lastRow > 1) \{\
+    playlistSheet.getRange(2, 1, lastRow - 1, 4).clearContent();\
+  \}\
+\
+  const newRows = todayRows.map(function(row, i) \{\
+    return [ i + 1, String(row[1] || '').trim(), String(row[2] || '').trim(), parseInt(row[3]) || 300 ];\
+  \});\
+  \
+  playlistSheet.getRange(2, 1, newRows.length, 4).setValues(newRows);\
+  Logger.log('Wrote ' + newRows.length + ' rows for ' + today);\
+  \
+  let stateSheet = ss.getSheetByName(TV_STATE_SHEET);\
+  if (!stateSheet) \{\
+    stateSheet = ss.insertSheet(TV_STATE_SHEET);\
+    stateSheet.appendRow(['Day','Shuffle Order (JSON)','Start Timestamp (ms)',\
+                          'Current Shuffle Index','Elapsed Seconds','Last Tick Timestamp']);\
+    stateSheet.getRange('A1:F1').setFontWeight('bold').setBackground('#fef3c7').setFontColor('#92400e');\
+    stateSheet.setFrozenRows(1);\
+  \} else if (stateSheet.getLastRow() > 1) \{\
+    stateSheet.getRange(2, 1, 1, 6).clearContent();\
+  \}\
+\}\
+\
+// FETCH TV PLAYLIST\
+function getTVPlaylist() \{\
+  try \{\
+    const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const sheet = ss.getSheetByName(TV_PLAYLIST_SHEET);\
+    if (!sheet || sheet.getLastRow() <= 1) return [];\
+\
+    const dataRange = sheet.getRange(2, 1, sheet.getLastRow() - 1, 4);\
+    const rows      = dataRange.getValues();\
+    const richTexts = dataRange.getRichTextValues();\
+    const formulas  = dataRange.getFormulas();\
+    \
+    return rows\
+      .map((r, idx) => \{\
+        // Now also checking the TV Playlist sheet for formulas just in case\
+        const url  = getCellUrl(richTexts[idx][2], r[2], formulas[idx][2]);\
+        if (!url) return null;\
+        \
+        const info = extractVideoInfo(url);\
+        if (!info) return null;\
+\
+        const videoTitle      = String(r[1] || '').trim();\
+        const videoTitleLower = videoTitle.toLowerCase();\
+\
+        let matchedGlobalRank = null;\
+        let matchedOpmRank    = null;\
+\
+        if (typeof chartTitleMap !== 'undefined') \{\
+          Object.keys(chartTitleMap).forEach(chartSongTitle => \{\
+            if (chartSongTitle === videoTitleLower) \{\
+              matchedGlobalRank = chartTitleMap[chartSongTitle].globalRank;\
+              matchedOpmRank    = chartTitleMap[chartSongTitle].opmRank || null;\
+            \}\
+          \});\
+        \}\
+\
+        return \{\
+          num:        idx + 1,\
+          title:      videoTitle || ('Video ' + (idx + 1)),\
+          type:       info.type,\
+          id:         info.id,\
+          duration:   parseInt(r[3]) || 300,\
+          globalRank: matchedGlobalRank,\
+          opmRank:    matchedOpmRank\
+        \};\
+      \})\
+      .filter(Boolean);\
+\
+  \} catch(e) \{ \
+    Logger.log('getTVPlaylist error: ' + e); \
+    return [];\
+  \}\
+\}\
+\
+function applyDailyTVScheduleNow() \{\
+  applyDailyTVSchedule();\
+  Logger.log('Done \'97 check TV Playlist sheet for today\\'s videos.');\
+\}\
+\
+\
+\
+\
+// \uc0\u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \
+//  TV ADMIN \'97 Add all of these to Code.gs\
+//\
+//  Also add this block at the TOP of your existing doGet() function,\
+//  before the existing code:\
+//\
+//    if (e && e.parameter && e.parameter.page === 'admin') \{\
+//      const tmpl = HtmlService.createTemplateFromFile('Admin');\
+//      return tmpl.evaluate()\
+//        .setTitle('Alon Charts TV Admin')\
+//        .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);\
+//    \}\
+//\
+//  Access the admin page at: YOUR_WEB_APP_URL?page=admin\
+//  Default password: aloncharts  (change it in Script Properties \uc0\u8594  TV_ADMIN_PASSWORD)\
+// \uc0\u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \
+\
+const TV_ACTIVE_SHEET = 'TV Active Categories';\
+\
+// \uc0\u9472 \u9472 \u9472  PASSWORD \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+function getAdminPassword_() \{\
+  return PropertiesService.getScriptProperties()\
+           .getProperty('TV_ADMIN_PASSWORD') || 'aloncharts';\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  SHEET SETUP \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+function setupTVAdminSheets_() \{\
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);\
+\
+  // TV Schedule \'97 ensure 5-column format: Day | Category | Title | URL | Duration\
+  if (!ss.getSheetByName(TV_SCHEDULE_SHEET)) \{\
+    const s = ss.insertSheet(TV_SCHEDULE_SHEET);\
+    s.appendRow(['Day','Category','Title','Video URL','Duration (seconds)']);\
+    s.getRange('A1:E1').setFontWeight('bold').setBackground('#fef9c3').setFontColor('#713f12');\
+    s.setFrozenRows(1);\
+  \}\
+\
+  // TV Active Categories \'97 one row per day storing which category is live\
+  if (!ss.getSheetByName(TV_ACTIVE_SHEET)) \{\
+    const a = ss.insertSheet(TV_ACTIVE_SHEET);\
+    a.appendRow(['Day','Active Category']);\
+    a.getRange('A1:B1').setFontWeight('bold').setBackground('#dcfce7').setFontColor('#166534');\
+    a.setFrozenRows(1);\
+    ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']\
+      .forEach(d => a.appendRow([d, '']));\
+  \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  GET ALL TV ADMIN DATA \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+function getAdminTVData(password) \{\
+  if (password !== getAdminPassword_()) return \{ status: 'auth_error' \};\
+  try \{\
+    setupTVAdminSheets_();\
+    const ss          = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const schedSheet  = ss.getSheetByName(TV_SCHEDULE_SHEET);\
+    const activeSheet = ss.getSheetByName(TV_ACTIVE_SHEET);\
+\
+    // Read active categories map\
+    const activeMap = \{\};\
+    if (activeSheet.getLastRow() > 1) \{\
+      activeSheet.getDataRange().getValues().slice(1).forEach(r => \{\
+        if (r[0]) activeMap[String(r[0])] = String(r[1] || '');\
+      \});\
+    \}\
+\
+    // Read category play modes\
+    let allModes = \{\};\
+    try \{\
+      allModes = JSON.parse(PropertiesService.getScriptProperties().getProperty('TV_CATEGORY_MODES') || '\{\}');\
+    \} catch(e) \{\}\
+\
+    const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];\
+    const result = \{\};\
+    DAYS.forEach(d => \{\
+      const rawActive = activeMap[d] || '';\
+      const queue     = rawActive ? rawActive.split('|||').map(s => s.trim()).filter(Boolean) : [];\
+      result[d] = \{\
+        active:        queue[0] || '',\
+        liveQueue:     queue,\
+        categories:    \{\},\
+        categoryModes: allModes[d] || \{\}\
+      \};\
+    \});\
+\
+    if (schedSheet.getLastRow() > 1) \{\
+      schedSheet.getDataRange().getValues().slice(1).forEach(row => \{\
+        const day      = String(row[0] || '').trim();\
+        if (!result[day]) return;\
+        const category = String(row[1] || 'Default').trim();\
+        const title    = String(row[2] || '').trim();\
+        const url      = String(row[3] || '').trim();\
+        const duration = parseInt(row[4]) || 0;\
+        if (!url) return;\
+        if (!result[day].categories[category]) result[day].categories[category] = [];\
+        result[day].categories[category].push(\{ title, url, duration \});\
+      \});\
+    \}\
+\
+    return \{ status: 'ok', schedule: result \};\
+  \} catch(e) \{\
+    Logger.log('getAdminTVData error: ' + e);\
+    return \{ status: 'error', message: e.toString() \};\
+  \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  SAVE ALL TV ADMIN DATA \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+function saveAdminTVData(password, scheduleJson) \{\
+  if (password !== getAdminPassword_()) return \{ status: 'auth_error' \};\
+  try \{\
+    setupTVAdminSheets_();\
+    const ss          = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const schedSheet  = ss.getSheetByName(TV_SCHEDULE_SHEET);\
+    const activeSheet = ss.getSheetByName(TV_ACTIVE_SHEET);\
+    const schedule    = JSON.parse(scheduleJson);\
+    const DAYS        = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];\
+\
+    // \uc0\u9472 \u9472  Rewrite TV Schedule (5-column) \u9472 \u9472 \
+    if (schedSheet.getLastRow() > 1) \{\
+      schedSheet.getRange(2, 1, schedSheet.getLastRow() - 1, 5).clearContent();\
+    \}\
+    schedSheet.getRange(1, 1, 1, 5).setValues([\
+      ['Day', 'Category', 'Title', 'Video URL', 'Duration (seconds)']\
+    ]);\
+\
+    const rows = [];\
+    DAYS.forEach(day => \{\
+      const d = schedule[day];\
+      if (!d || !d.categories) return;\
+      Object.keys(d.categories).forEach(cat => \{\
+        (d.categories[cat] || []).forEach(v => \{\
+          if (v.url) rows.push([day, cat, v.title || '', v.url, parseInt(v.duration) || 0]);\
+        \});\
+      \});\
+    \});\
+    if (rows.length > 0) \{\
+      schedSheet.getRange(2, 1, rows.length, 5).setValues(rows);\
+    \}\
+\
+    // \uc0\u9472 \u9472  Update active categories \u9472 \u9472 \
+    if (activeSheet.getLastRow() > 1) \{\
+      const activeData = activeSheet.getDataRange().getValues();\
+      DAYS.forEach(day => \{\
+        const d     = schedule[day];\
+        const queue = (d && d.liveQueue && d.liveQueue.length) ? d.liveQueue\
+                    : (d && d.active ? [d.active] : []);\
+        const stored = queue.join('|||');\
+        for (let r = 1; r < activeData.length; r++) \{\
+          if (String(activeData[r][0]) === day) \{\
+            activeSheet.getRange(r + 1, 2).setValue(stored);\
+            break;\
+          \}\
+        \}\
+      \});\
+    \}\
+\
+    // \uc0\u9472 \u9472  Save category play modes \u9472 \u9472 \
+    // \uc0\u9472 \u9472  Save category play modes \u9472 \u9472 \
+    const allModes = \{\};\
+    DAYS.forEach(day => \{\
+      const d = schedule[day];\
+      if (!d || !d.categoryModes) return;\
+      const filtered = \{\};\
+      Object.keys(d.categoryModes).forEach(cat => \{\
+        if (d.categoryModes[cat] === 'order') filtered[cat] = 'order';\
+      \});\
+      if (Object.keys(filtered).length) allModes[day] = filtered;\
+    \});\
+    PropertiesService.getScriptProperties().setProperty('TV_CATEGORY_MODES', JSON.stringify(allModes));\
+\
+    // \uc0\u9472 \u9472  NOTE: We do NOT call applyTodayActiveCategory_ here anymore.\
+    //    Use the "Apply Today's Live" button to push changes to the active playlist. \uc0\u9472 \u9472 \
+\
+    return \{ status: 'ok' \};\
+  \} catch(e) \{\
+    Logger.log('saveAdminTVData error: ' + e);\
+    return \{ status: 'error', message: e.toString() \};\
+  \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  APPLY TODAY'S LIVE CATEGORY (called manually or from save) \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+function applyTodayActiveCategoryNow(password) \{\
+  if (password !== getAdminPassword_()) return \{ status: 'auth_error' \};\
+  try \{\
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    applyTodayActiveCategory_(ss);\
+    return \{ status: 'ok' \};\
+  \} catch(e) \{\
+    return \{ status: 'error', message: e.toString() \};\
+  \}\
+\}\
+\
+// Internal: push active category \uc0\u8594  TV Playlist, reset TV State\
+function applyTodayActiveCategory_(ss) \{\
+  const tz        = Session.getScriptTimeZone();\
+  const dayOfWeek = Utilities.formatDate(new Date(), tz, 'EEEE');\
+  const todayDate = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');\
+\
+  const activeSheet = ss.getSheetByName(TV_ACTIVE_SHEET);\
+  if (!activeSheet || activeSheet.getLastRow() <= 1) return;\
+\
+  let storedValue = '';\
+  activeSheet.getDataRange().getValues().slice(1).forEach(row => \{\
+    if (String(row[0]).toLowerCase() === dayOfWeek.toLowerCase()) \{\
+      storedValue = String(row[1] || '').trim();\
+    \}\
+  \});\
+\
+  const queue = storedValue ? storedValue.split('|||').map(s => s.trim()).filter(Boolean) : [];\
+  if (!queue.length) return;\
+\
+  // Always start from the first category in the queue at midnight\
+  _applySpecificCategory(ss, todayDate, dayOfWeek, queue[0]);\
+  Logger.log('applyTodayActiveCategory_: started with ' + queue[0]);\
+\}\
+\
+function advanceToNextTVCategory() \{\
+  const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  const tz    = Session.getScriptTimeZone();\
+  const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');\
+  const dayOfWeek = Utilities.formatDate(new Date(), tz, 'EEEE');\
+\
+  const activeSheet = ss.getSheetByName(TV_ACTIVE_SHEET);\
+  if (!activeSheet || activeSheet.getLastRow() <= 1) return \{ status: 'ok', message: 'No queue.' \};\
+\
+  let storedValue = '';\
+  activeSheet.getDataRange().getValues().slice(1).forEach(row => \{\
+    if (String(row[0]).toLowerCase() === dayOfWeek.toLowerCase()) \{\
+      storedValue = String(row[1] || '').trim();\
+    \}\
+  \});\
+\
+  const queue = storedValue ? storedValue.split('|||').map(s => s.trim()).filter(Boolean) : [];\
+  if (!queue.length) return \{ status: 'ok', message: 'No queue defined.' \};\
+\
+  const props     = PropertiesService.getScriptProperties();\
+  const activeCat = props.getProperty('TV_ACTIVE_CATEGORY_TODAY') || '';\
+\
+  const curIdx  = queue.indexOf(activeCat);\
+  // Loop back to first when at end\
+  const nextCat = (curIdx === -1 || curIdx >= queue.length - 1) ? queue[0] : queue[curIdx + 1];\
+\
+  Logger.log('advanceToNextTVCategory: ' + activeCat + ' \uc0\u8594  ' + nextCat);\
+  _applySpecificCategory(ss, today, dayOfWeek, nextCat);\
+  return \{ status: 'ok', message: 'Advanced to: ' + nextCat \};\
+\}\
+\
+function _applySpecificCategory(ss, todayDate, dayOfWeek, categoryName) \{\
+  const schedSheet = ss.getSheetByName(TV_SCHEDULE_SHEET);\
+  if (!schedSheet) return;\
+\
+  const videos = schedSheet.getDataRange().getValues().slice(1)\
+    .filter(r =>\
+      String(r[0]).toLowerCase() === dayOfWeek.toLowerCase() &&\
+      String(r[1]).trim() === categoryName &&\
+      String(r[3]).trim()\
+    )\
+    .map((r, i) => [i + 1, String(r[2] || '').trim(), String(r[3] || '').trim(), parseInt(r[4]) || 300]);\
+\
+  if (!videos.length) \{\
+    Logger.log('_applySpecificCategory: no videos for ' + categoryName + ' \'97 skipping');\
+    // Try next category in queue\
+    const props     = PropertiesService.getScriptProperties();\
+    const activeSheet = ss.getSheetByName(TV_ACTIVE_SHEET);\
+    let storedValue = '';\
+    if (activeSheet && activeSheet.getLastRow() > 1) \{\
+      activeSheet.getDataRange().getValues().slice(1).forEach(row => \{\
+        if (String(row[0]).toLowerCase() === dayOfWeek.toLowerCase()) \{\
+          storedValue = String(row[1] || '').trim();\
+        \}\
+      \});\
+    \}\
+    const queue = storedValue ? storedValue.split('|||').map(s => s.trim()).filter(Boolean) : [];\
+    const curIdx = queue.indexOf(categoryName);\
+    if (queue.length > 1) \{\
+      const nextCat = (curIdx === -1 || curIdx >= queue.length - 1) ? queue[0] : queue[curIdx + 1];\
+      if (nextCat !== categoryName) \{\
+        _applySpecificCategory(ss, todayDate, dayOfWeek, nextCat);\
+        return;\
+      \}\
+    \}\
+    return;\
+  \}\
+\
+  // Write playlist\
+  let playlistSheet = ss.getSheetByName(TV_PLAYLIST_SHEET);\
+  if (!playlistSheet) \{\
+    playlistSheet = ss.insertSheet(TV_PLAYLIST_SHEET);\
+    playlistSheet.appendRow(['#', 'Title', 'Video URL', 'Duration (seconds)']);\
+    playlistSheet.getRange('A1:D1').setFontWeight('bold').setBackground('#fef3c7').setFontColor('#92400e');\
+    playlistSheet.setFrozenRows(1);\
+  \}\
+  if (playlistSheet.getLastRow() > 1) \{\
+    playlistSheet.getRange(2, 1, playlistSheet.getLastRow() - 1, 4).clearContent();\
+  \}\
+  playlistSheet.getRange(2, 1, videos.length, 4).setValues(videos);\
+\
+  // Build shuffle order and write state\
+  PropertiesService.getScriptProperties().deleteProperty('TV_SHUFFLE_SEED');\
+  const dummyPlaylist = videos.map((v, i) => (\{ num: i + 1 \}));\
+  const shuffleOrder  = _buildShuffleOrder(dummyPlaylist);\
+  const nowMs         = Date.now();\
+\
+  const stateSheet = ss.getSheetByName(TV_STATE_SHEET);\
+  if (!stateSheet) return;\
+\
+  if (stateSheet.getLastRow() > 1) \{\
+    stateSheet.getRange(2, 1, stateSheet.getLastRow() - 1, 8).clearContent();\
+  \}\
+  stateSheet.getRange(2, 1, 1, 8).setValues([[\
+    todayDate, categoryName, true, JSON.stringify(shuffleOrder), nowMs, 0, 0, nowMs\
+  ]]);\
+\
+  PropertiesService.getScriptProperties().setProperty('TV_ACTIVE_CATEGORY_TODAY', categoryName);\
+  Logger.log('_applySpecificCategory: applied ' + categoryName + ' with ' + videos.length + ' videos, shuffle: ' + JSON.stringify(shuffleOrder));\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  YOUTUBE TITLE FETCH (server-side via oEmbed \'97 no API key needed) \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+function getYouTubeTitle(videoId) \{\
+  try \{\
+    const res = UrlFetchApp.fetch(\
+      'https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=' + videoId + '&format=json',\
+      \{ muteHttpExceptions: true \}\
+    );\
+    if (res.getResponseCode() === 200) \{\
+      const data = JSON.parse(res.getContentText());\
+      return \{ status: 'ok', title: data.title || '' \};\
+    \}\
+    return \{ status: 'error', title: '' \};\
+  \} catch(e) \{\
+    return \{ status: 'error', title: '' \};\
+  \}\
+\}\
+\
+// \uc0\u9472 \u9472 \u9472  DAILY TRIGGER: run at midnight to auto-apply next day's category \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \u9472 \
+// Set a time-driven trigger for applyDailyTVScheduleFromActive() at midnight.\
+function applyDailyTVScheduleFromActive() \{\
+  setupTVAdminSheets_();\
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);\
+  applyTodayActiveCategory_(ss);\
+  Logger.log('applyDailyTVScheduleFromActive: done');\
+\}\
+\
+function getTVCategoryNames() \{\
+  try \{\
+    const ss          = SpreadsheetApp.openById(SPREADSHEET_ID);\
+    const activeSheet = ss.getSheetByName(TV_ACTIVE_SHEET);\
+    const props       = PropertiesService.getScriptProperties();\
+    const activeCat   = props.getProperty('TV_ACTIVE_CATEGORY_TODAY') || '';\
+    const activeDay   = props.getProperty('TV_ACTIVE_DAY') || '';\
+    const tz          = Session.getScriptTimeZone();\
+    const today       = Utilities.formatDate(new Date(), tz, 'EEEE');\
+\
+    if (!activeSheet || activeSheet.getLastRow() <= 1) return \{\};\
+\
+    const result = \{\};\
+    activeSheet.getDataRange().getValues().slice(1).forEach(function(row) \{\
+      if (!row[0]) return;\
+      const day   = String(row[0]);\
+      const stored = String(row[1] || '').trim();\
+      const queue  = stored ? stored.split('|||').map(s => s.trim()).filter(Boolean) : [];\
+\
+      // For today: put the currently playing category first\
+      if (day === today && activeCat && activeDay === today) \{\
+        const reordered = [activeCat, ...queue.filter(c => c !== activeCat)];\
+        result[day] = reordered.join('|||');\
+      \} else \{\
+        result[day] = stored;\
+      \}\
+    \});\
+\
+    return result;\
+  \} catch(e) \{ return \{\}; \}\
+\}\
+\
+function _buildShuffleOrder(playlist) \{\
+  const nums     = playlist.map(v => v.num);\
+  const playMode = PropertiesService.getScriptProperties().getProperty('TV_ACTIVE_PLAY_MODE') || 'shuffle';\
+\
+  if (playMode === 'order') \{\
+    Logger.log('_buildShuffleOrder: IN ORDER \'97 ' + JSON.stringify(nums));\
+    return [...nums];\
+  \}\
+\
+  // Use stored seed so all clients stay in sync within the same cycle\
+  const props = PropertiesService.getScriptProperties();\
+  let seed    = parseInt(props.getProperty('TV_SHUFFLE_SEED') || '0');\
+  if (!seed || seed <= 0) \{\
+    seed = ((Date.now() % 2147483647) * 1103515245 + 12345) % 2147483647 || 982451653;\
+    props.setProperty('TV_SHUFFLE_SEED', String(seed));\
+  \}\
+\
+  let s      = seed % 2147483647 || 1;\
+  const rand = () => \{ s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; \};\
+\
+  for (let i = nums.length - 1; i > 0; i--) \{\
+    const j = Math.floor(rand() * (i + 1));\
+    [nums[i], nums[j]] = [nums[j], nums[i]];\
+  \}\
+  Logger.log('_buildShuffleOrder: seed=' + seed + ' \uc0\u8594  ' + JSON.stringify(nums));\
+  return nums;\
+\}\
+\
+\
+function _completeCycleAndReshuffle(playlist, state) \{\
+  const props   = PropertiesService.getScriptProperties();\
+  // Generate a new unpredictable seed using time + LCG mix\
+  const newSeed = ((Date.now() % 2147483647) * 1103515245 + 12345) % 2147483647 || 982451653;\
+  props.setProperty('TV_SHUFFLE_SEED', String(newSeed));\
+  state.shuffleOrder      = _buildShuffleOrder(playlist);\
+  state.currentShuffleIdx = 0;\
+  state.elapsedSecs       = 0;\
+  Logger.log('_completeCycleAndReshuffle: new seed=' + newSeed + ' \uc0\u8594  ' + JSON.stringify(state.shuffleOrder));\
+\}}
